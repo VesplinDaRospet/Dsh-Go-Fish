@@ -1,7 +1,9 @@
 // The ＋ panel (settings-ia §4.4, media-generation §4.2): tiles equal and 8
 // apart, 16 from the sides, the 本对话 card lined up with them; 权限 goes
 // through `/permission`, 计划模式 through `/plan` and `/plan off`, 确认方式
-// through `setPolicies`; and the permission pill on the composer's edge.
+// through `setPolicies`; and no orange permission reminder above or beside
+// the composer (idle or running), since permission lives in this panel and
+// the running auto-approve switch still has to be reachable.
 
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/android_features.dart';
@@ -12,6 +14,7 @@ import 'package:dsh_app/state/session_modes.dart';
 import 'package:dsh_app/state/system_actions_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
+import 'package:dsh_app/ui/chat/widgets/activity_strip.dart';
 import 'package:dsh_app/ui/chat/widgets/permission_pill.dart';
 import 'package:dsh_app/ui/chat/widgets/plus_panel.dart';
 import 'package:dsh_app/ui/common/list_page_row.dart';
@@ -290,10 +293,10 @@ void main() {
     });
   });
 
-  group('permission pill', () {
-    Future<ChatHarness> pumpChat(WidgetTester tester, SessionModes modes, {double scale = 1}) async {
+  group('full-access reminder', () {
+    Future<ChatHarness> pumpChat(WidgetTester tester, SessionModes modes, {double scale = 1, ChatState? state}) async {
       usePhoneView(tester);
-      final harness = ChatHarness(newChatCatalogs: true, session: 's1');
+      final harness = ChatHarness(newChatCatalogs: true, session: 's1', states: {if (state != null) 's1': state});
       await tester.pumpWidget(
         testApp(
           MediaQuery.withClampedTextScaling(minScaleFactor: scale, maxScaleFactor: scale, child: const ChatScreen()),
@@ -307,49 +310,35 @@ void main() {
       return harness;
     }
 
-    testWidgets('nothing for 工作区内修改', (tester) async {
-      await pumpChat(tester, const SessionModes(preset: 'workspace-write'));
-      expect(find.byType(PermissionPill), findsNothing);
+    // Permission is changed from the plus panel. Neither an idle composer nor a
+    // generating one repeats it as an orange full-access capsule.
+    testWidgets('is omitted for risky conversations while the composer is idle', (tester) async {
+      for (final preset in ['danger-full-access', 'auto']) {
+        await pumpChat(tester, SessionModes(preset: preset));
+        expect(find.byType(StripRiskChip), findsNothing, reason: preset);
+        expect(find.byIcon(AppIcons.permissionRisky), findsNothing, reason: preset);
+        expect(find.text('完全权限'), findsNothing, reason: preset);
+      }
     });
 
-    for (final scale in [1.0, 1.3]) {
-      testWidgets('完全权限: on the composer\'s edge, 34 high, equal end insets (×$scale)', (tester) async {
-        await pumpChat(tester, const SessionModes(preset: 'danger-full-access'), scale: scale);
-        final pill = tester.getRect(find.byType(PermissionPill));
-        final composer = tester.getRect(find.byType(Composer));
-        expect(pill.left, moreOrLessEquals(composer.left, epsilon: 0.01));
-        expect(pill.height, PermissionPillMetrics.height);
-        expect(composer.top - pill.bottom, moreOrLessEquals(8, epsilon: 0.01));
-        final lead = tester.getRect(
-          find.descendant(of: find.byType(PermissionPill), matching: find.byIcon(AppIcons.permissionRisky)),
-        );
-        final trail = tester.getRect(
-          find
-              .ancestor(
-                of: find.descendant(of: find.byType(PermissionPill), matching: find.byIcon(AppIcons.disclosure)),
-                matching: find.byType(SizedBox),
-              )
-              .first,
-        );
-        expect(lead.left - pill.left, moreOrLessEquals(PermissionPillMetrics.inset, epsilon: 0.01));
-        expect(pill.right - trail.right, moreOrLessEquals(PermissionPillMetrics.inset, epsilon: 0.01));
-        expect(lead.size, trail.size);
-        expect(lead.center.dy, moreOrLessEquals(pill.center.dy, epsilon: 0.01));
-        expect(trail.center.dy, moreOrLessEquals(pill.center.dy, epsilon: 0.01));
-      });
-    }
-
-    testWidgets('a tap opens this chat\'s permissions', (tester) async {
-      await pumpChat(tester, const SessionModes(preset: 'auto'));
-      expect(find.text('自动审查'), findsOneWidget);
-      await tester.tap(find.byType(PermissionPill));
-      await pumpFrames(tester);
-      expect(find.text('本对话的权限'), findsOneWidget);
+    testWidgets('is also omitted beside the activity strip while a reply generates', (tester) async {
+      for (final preset in ['danger-full-access', 'auto']) {
+        await pumpChat(tester, SessionModes(preset: preset), state: const ChatState(loading: false, running: true));
+        expect(find.byType(ActivityStrip), findsOneWidget, reason: preset);
+        expect(find.byType(StripRiskChip), findsNothing, reason: preset);
+        expect(find.byIcon(AppIcons.permissionRisky), findsNothing, reason: preset);
+        expect(find.text('完全权限'), findsNothing, reason: preset);
+        expect(find.byType(AutoApprovePill), findsNothing, reason: preset);
+      }
     });
 
-    testWidgets('自动允许中 wins while this client allows everything', (tester) async {
+    testWidgets('自动允许中 keeps its own dismiss switch while idle', (tester) async {
       usePhoneView(tester);
-      final harness = ChatHarness(newChatCatalogs: true, session: 's1', states: {'s1': const ChatState(loading: false, autoApprove: true)});
+      final harness = ChatHarness(
+        newChatCatalogs: true,
+        session: 's1',
+        states: {'s1': const ChatState(loading: false, autoApprove: true)},
+      );
       await tester.pumpWidget(
         testApp(
           const ChatScreen(),
@@ -361,7 +350,7 @@ void main() {
       );
       await pumpFrames(tester);
       expect(find.byType(AutoApprovePill), findsOneWidget);
-      expect(find.byType(PermissionPill), findsNothing);
+      expect(find.byType(StripRiskChip), findsNothing);
     });
   });
 
@@ -392,23 +381,6 @@ void goldens() {
         await tester.tap(find.text('权限'));
         await tester.pumpAndSettle();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/plus_panel_permission_$suffix.png'));
-      });
-
-      testWidgets('permission pill ($suffix)', (tester) async {
-        usePhoneView(tester);
-        final harness = ChatHarness(newChatCatalogs: true, session: 's1');
-        await tester.pumpWidget(
-          testApp(
-            const ChatScreen(),
-            brightness: brightness,
-            overrides: [
-              ...harness.overrides,
-              ..._extra(modes: const SessionModes(preset: 'danger-full-access')),
-            ],
-          ),
-        );
-        await pumpFrames(tester);
-        await expectLater(find.byType(ChatScreen), matchesGoldenFile('goldens/permission_pill_$suffix.png'));
       });
     }
   });

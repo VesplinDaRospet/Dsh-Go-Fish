@@ -13,7 +13,6 @@ import 'package:dsh_app/ui/chat/dock/dock_stack.dart';
 import 'package:dsh_app/ui/chat/dock/goal_bar.dart';
 import 'package:dsh_app/ui/chat/dock/todo_bar.dart';
 import 'package:dsh_app/ui/chat/widgets/activity_strip.dart';
-import 'package:dsh_app/ui/chat/widgets/permission_pill.dart' show StripRiskChip;
 import 'package:dsh_app/ui/chat/widgets/whale_tail.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -137,7 +136,7 @@ void main() {
 
       testWidgets('Android folded glass over contrasting wallpaper', (tester) async {
         usePhoneView(tester);
-        Future<void> snapshot({required bool permission}) async {
+        Future<void> snapshot() async {
           final capture = GlobalKey();
           final deck = DockStack(
             cards: [
@@ -148,19 +147,17 @@ void main() {
                 child: DockCardFace(stadium: true, child: ActivityStrip(activity: dockStrip(), todoProgress: false)),
               ),
             ],
-            accessory: permission
-                ? Builder(
-                    builder: (context) => StripRiskChip.permission(context, preset: 'danger-full-access', onTap: () {}),
-                  )
-                : const GlassSurface(
-                    tier: GlassTier.chrome,
-                    circle: true,
-                    grouped: true,
-                    child: SizedBox.square(
-                      dimension: DockMetrics.height,
-                      child: Icon(Icons.warning_amber_rounded, size: 18),
-                    ),
-                  ),
+            // Neutral glass accessory: the regular chat no longer puts an orange
+            // full-access reminder beside its strip (idle or running).
+            accessory: const GlassSurface(
+              tier: GlassTier.chrome,
+              circle: true,
+              grouped: true,
+              child: SizedBox.square(
+                dimension: DockMetrics.height,
+                child: Icon(Icons.warning_amber_rounded, size: 18),
+              ),
+            ),
           );
           await tester.pumpWidget(
             testApp(
@@ -184,28 +181,18 @@ void main() {
               overrides: [operatingSystemProvider.overrideWithValue('android')],
             ),
           );
-          if (permission) {
-            final risk = find.byType(StripRiskChip);
-            expect(tester.getSize(risk).width, greaterThan(StripRiskChip.height));
-            await tester.pump(StripRiskChip.wordsFor);
-          }
           await pumpFrames(tester);
-          if (permission) {
-            expect(tester.getSize(find.byType(StripRiskChip)), const Size.square(StripRiskChip.height));
-          }
           final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(capture));
           final image = (await tester.runAsync(() => boundary.toImage(pixelRatio: 3)))!;
           addTearDown(image.dispose);
-          final name = permission ? 'risk' : 'peeks';
-          await expectLater(image, matchesGoldenFile('goldens/dock_android_${name}_$suffix.png'));
+          await expectLater(image, matchesGoldenFile('goldens/dock_android_peeks_$suffix.png'));
         }
 
-        // Keep the glass probe for shadow clipping, and compare the actual chat chip.
+        // Keep the glass probe for shadow clipping on Android's folded chrome.
         final disabled = debugDisableShadows;
         debugDisableShadows = false;
         try {
-          await snapshot(permission: false);
-          await snapshot(permission: true);
+          await snapshot();
         } finally {
           debugDisableShadows = disabled;
         }

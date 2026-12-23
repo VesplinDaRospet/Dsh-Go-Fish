@@ -1,6 +1,6 @@
 // Generation mode on the composer (docs/design/media-generation.md §4.2): the
-// mode capsule on the composer's top-left edge — where the permission pill
-// sits, and beside it (as a 34 round ⚠) when both show — and the 首帧 / 尾帧
+// mode capsule on the composer's top-left edge, with no full-access reminder
+// ahead of it — and the 首帧 / 尾帧
 // labels on a video's reference pictures.
 //
 // ```

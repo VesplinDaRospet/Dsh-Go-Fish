@@ -2185,18 +2185,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final notice = error == null && sessionId != null ? chat?.notice : null;
     // A phone on its side typing: the header and the dock step aside.
     final typing = ChatChrome.typingOf(context);
-    // 「自动允许中」/「完全权限」 ride on the bar right above the composer, not a
-    // row of their own: beside the activity strip while a reply generates, at
-    // the start of the capsule row otherwise. Their own row only where neither
-    // shows (read only; a phone on its side typing folds both away).
+    // 「自动允许中」 rides on the activity strip's bar while a reply generates
+    // and on its own row above the composer while idle; either pill turns it
+    // off. Full-access has no orange reminder in either state: permission is
+    // controlled from the plus panel, so repeating its name beside the
+    // composer only duplicates chrome, whether the reply is running or not.
     final running = chat?.running ?? false;
-    final pillsBesideStrip = sessionId != null && running && !typing;
+    final autoApproveBesideStrip = sessionId != null && running && !typing && (chat?.autoApprove ?? false);
     final pillsInCapsules = !readOnly && !running && !typing;
     final composerPills = _composerPills(
       sessionId,
-      autoApprove: chat?.autoApprove ?? false,
+      // While generating, auto-approve moves onto the strip; do not also draw
+      // the dismissible capsule on the idle composer row.
+      autoApprove: !autoApproveBesideStrip && (chat?.autoApprove ?? false),
       generate: readOnly ? null : generate,
-      risk: !pillsBesideStrip,
     );
     final headerHeight = ChatChrome.headerHeightOf(context, typing: typing);
 
@@ -2536,9 +2538,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           // It gives the activity strip its place while a reply generates.
                           if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
                         ],
-                        accessory: pillsBesideStrip
-                            ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
-                            : null,
+                        accessory: autoApproveBesideStrip ? _autoApproveStrip(sessionId) : null,
                       ),
                     ),
                   ),
@@ -2714,30 +2714,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     return UiTrace(scope: 'chat', child: droppable);
   }
 
-  /// What sits on the composer's top-left edge: 「自动允许中 ×」 while this
-  /// client allows everything, else 「⚠ 完全权限 ›」 for a conversation looser
-  /// than 工作区内修改 (unless [risk] is false: they are beside the activity
-  /// strip), then the generation mode's capsule; nothing otherwise.
-  Widget? _composerPills(String? sessionId, {required bool autoApprove, GenerateParams? generate, bool risk = true}) {
+  /// What sits on the composer's top-left edge while idle: 「自动允许中 ×」
+  /// when this client allows everything, then the generation mode's capsule;
+  /// nothing otherwise. Full-access is controlled from the plus panel; its
+  /// orange reminder is not shown in either state.
+  Widget? _composerPills(String? sessionId, {required bool autoApprove, GenerateParams? generate}) {
     final capsule = generate == null
         ? null
         : GenerateCapsule(params: generate, onTap: () => _openGenerateSheet(generate), onExit: _exitGenerate);
-    Widget? pill;
-    if (!risk) {
-      // Beside the activity strip ([_stripRisk]).
-    } else if (sessionId != null && autoApprove) {
-      pill = AutoApprovePill(onDisable: () => ref.read(chatProvider(sessionId).notifier).setAutoApprove(false));
-    } else if (sessionId != null) {
-      final risky = ref.watch(sessionModesProvider(sessionId).select((m) => m.risky ? m.preset : null));
-      if (risky != null) {
-        // Beside the mode capsule it shrinks to its ⚠ (§4.2).
-        pill = PermissionPill(
-          preset: risky,
-          compact: capsule != null,
-          onTap: () => unawaited(showPermissionSheet(context, sessionId)),
-        );
-      }
-    }
+    final pill = sessionId != null && autoApprove
+        ? AutoApprovePill(onDisable: () => ref.read(chatProvider(sessionId).notifier).setAutoApprove(false))
+        : null;
     if (capsule == null) return pill;
     if (pill == null) return capsule;
     return Row(
@@ -2750,20 +2737,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     );
   }
 
-  /// 「自动允许中」/「完全权限」 beside the activity strip while a reply generates.
-  Widget? _stripRisk(String sessionId, {required bool autoApprove}) {
-    if (autoApprove) {
-      return StripRiskChip.autoApprove(
-        context,
-        onDisable: () => ref.read(chatProvider(sessionId).notifier).setAutoApprove(false),
-      );
-    }
-    final risky = ref.watch(sessionModesProvider(sessionId).select((m) => m.risky ? m.preset : null));
-    if (risky == null) return null;
-    return StripRiskChip.permission(
+  /// 「自动允许中 ×」 beside the activity strip while a reply generates.
+  /// Full-access deliberately has no running counterpart here.
+  Widget _autoApproveStrip(String sessionId) {
+    return StripRiskChip.autoApprove(
       context,
-      preset: risky,
-      onTap: () => unawaited(showPermissionSheet(context, sessionId)),
+      onDisable: () => ref.read(chatProvider(sessionId).notifier).setAutoApprove(false),
     );
   }
 

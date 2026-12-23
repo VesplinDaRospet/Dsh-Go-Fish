@@ -1,7 +1,7 @@
 // Generation mode (media-generation §4.2, revised 2026-10-28): 生成 in the ＋
 // panel only where the host has the media plugin; the mode capsule on the
-// composer's edge (left on the composer, 34 high, equal end insets, beside a
-// 34 round ⚠ when the permission pill shows); the parameter sheet; and a send
+// composer's left edge (34 high, equal end insets, with no full-access pill
+// ahead of it); the parameter sheet; and a send
 // that is an ordinary message with the parameter header (v1, §4.6). What the
 // host offers comes from its catalogue (§4.3): none it can read, no mode.
 
@@ -260,29 +260,25 @@ void main() {
         expect(exit.center.dy, moreOrLessEquals(capsule.center.dy, epsilon: 0.01));
       });
 
-      testWidgets('with the permission pill: a 34 round ⚠ first, the capsule 8 after it, both one height (×$scale)', (
-        tester,
-      ) async {
-        await pumpGenerate(
-          tester,
-          modes: const SessionModes(preset: 'danger-full-access'),
-          scale: scale,
-        );
-        await enterMode(tester);
-        final pill = tester.getRect(find.byType(PermissionPill));
-        final capsule = tester.getRect(_capsule);
-        final composer = tester.getRect(find.byType(Composer));
-        expect(pill.size, const Size.square(PermissionPillMetrics.height));
-        expect(pill.left, moreOrLessEquals(composer.left, epsilon: 0.01));
-        expect(capsule.left - pill.right, moreOrLessEquals(GenerateCapsuleMetrics.gap, epsilon: 0.01));
-        expect(capsule.top, pill.top);
-        expect(capsule.height, pill.height);
-        final glyph = tester.getRect(
-          find.descendant(of: find.byType(PermissionPill), matching: find.byIcon(AppIcons.permissionRisky)),
-        );
-        expect(glyph.center.dx, moreOrLessEquals(pill.center.dx, epsilon: 0.01));
-        expect(glyph.center.dy, moreOrLessEquals(pill.center.dy, epsilon: 0.01));
-      });
+      testWidgets(
+        'with full access: the idle capsule keeps the composer edge and no risk reminder is drawn (×$scale)',
+        (tester) async {
+          await pumpGenerate(
+            tester,
+            modes: const SessionModes(preset: 'danger-full-access'),
+            scale: scale,
+          );
+          await enterMode(tester);
+          final capsule = tester.getRect(_capsule);
+          final composer = tester.getRect(find.byType(Composer));
+          expect(capsule.left, moreOrLessEquals(composer.left, epsilon: 0.01));
+          expect(capsule.height, GenerateCapsuleMetrics.height);
+          expect(composer.top - capsule.bottom, moreOrLessEquals(8, epsilon: 0.01));
+          expect(find.byType(StripRiskChip), findsNothing);
+          expect(find.byIcon(AppIcons.permissionRisky), findsNothing);
+          expect(find.text('完全权限'), findsNothing);
+        },
+      );
     }
   });
 
@@ -471,16 +467,6 @@ void main() {
   group('goldens', () {
     for (final brightness in Brightness.values) {
       final suffix = brightness.name;
-      testWidgets('capsule beside the permission ⚠ ($suffix)', (tester) async {
-        await pumpGenerate(
-          tester,
-          modes: const SessionModes(preset: 'danger-full-access'),
-          brightness: brightness,
-        );
-        await enterMode(tester);
-        await expectLater(find.byType(ChatScreen), matchesGoldenFile('goldens/generate_capsule_$suffix.png'));
-      });
-
       testWidgets('generation mode unavailable ($suffix)', (tester) async {
         await pumpGenerate(
           tester,
@@ -530,7 +516,8 @@ void main() {
         );
         await pumpFrames(tester);
         await enterMode(tester);
-        // The capsule beside the ⚠, the summary cut before it wraps.
+        // The capsule alone on the composer edge, the summary cut before it wraps.
+        // Full access no longer draws a warning pill ahead of it.
         await tester.enterText(find.byType(TextField), '一只橘猫');
         await pumpFrames(tester, 4);
         expect(tester.takeException(), isNull);

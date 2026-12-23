@@ -136,7 +136,7 @@ Future<PlusChoice?> showPlusPanel(
   );
 }
 
-/// 本对话的权限 on its own (the permission pill above the composer).
+/// 本对话的权限, opened from the plus panel's tile.
 Future<void> showPermissionSheet(BuildContext context, String sessionId) {
   return showAppSheet<void>(
     context,

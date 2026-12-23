@@ -1,7 +1,7 @@
 // What a conversation is set to right now: its permission preset, whether
 // plan mode is on, and the agent preset it was started with. Read from the open chat's own log (the snapshot's
 // projections, then any `permission/preset` / `plan/mode` events after them),
-// so the composer's permission pill and the ＋ panel need no extra request.
+// so the ＋ panel needs no extra request; chat chrome shows no permission pill.
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
