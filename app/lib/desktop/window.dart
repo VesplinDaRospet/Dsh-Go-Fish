@@ -26,6 +26,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../l10n/l10n.dart';
+import '../state/app_info.dart';
 import '../state/locale_state.dart' show AppLanguageController;
 import 'macos_menu.dart';
 import 'platform.dart';
@@ -639,7 +640,7 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
         addRunnerCallHandler('onTrayAction', _onTrayActionCall);
         final ok = await _runner.invokeMethod<bool>('trayInit', {
           'iconPath': _windowsTrayIconPath(),
-          'toolTip': appL10n.desktopWindowTrayTip,
+          'toolTip': AppInfo.name,
           'items': _nativeMenuItems(appL10n),
         });
         if (ok == true) {
@@ -666,7 +667,7 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
           : trayManager.setIcon(trayIconAsset(isLinux: _isLinux)));
       // tray_manager 0.5.x on Linux (AppIndicator) does not implement setToolTip and throws MissingPluginException.
       if (!_isLinux) {
-        await trayManager.setToolTip(appL10n.desktopWindowTrayTip);
+        await trayManager.setToolTip(AppInfo.name);
       }
       await _setTrayMenu(appL10n);
       trayManager.addListener(this);
@@ -716,12 +717,12 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
     try {
       if (_nativeWindowsTray) {
         await _runner.invokeMethod<void>('trayUpdate', {
-          'toolTip': l10n.desktopWindowTrayTip,
+          'toolTip': AppInfo.name,
           'items': _nativeMenuItems(l10n),
         });
       } else {
         if (!_isLinux) {
-          await trayManager.setToolTip(l10n.desktopWindowTrayTip);
+          await trayManager.setToolTip(AppInfo.name);
         }
         await _setTrayMenu(l10n);
       }

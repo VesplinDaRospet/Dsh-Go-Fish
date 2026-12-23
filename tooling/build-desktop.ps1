@@ -60,7 +60,9 @@ $buildArgs = @(
   '--build-number', "$code",
   "--dart-define=DSH_APP_VERSION=$appVersion",
   # Fish stable edition: upgrades are explicit new builds, never an in-app upstream replacement.
-  '--dart-define=DSH_FORK_FROZEN_UPDATES=true'
+  '--dart-define=DSH_FORK_FROZEN_UPDATES=true',
+  # Separate product identity, state/engine roots and login items from an upstream install.
+  '--dart-define=DSH_FORK_PROFILE=true'
 ) + $entryArgs
 
 if ($DryRun) {

@@ -1,5 +1,6 @@
 import '../l10n/l10n.dart';
 import '../update/update_config.dart' show updateMirrorOrigin, updateRepo;
+import 'fork_profile.dart';
 
 /// Build-time app metadata.
 ///
@@ -17,7 +18,7 @@ abstract final class AppInfo {
 
   /// The app's name as the phone shows it: launcher, Recents, notifications, system
   /// settings, the licence page. Matches `android:label` in AndroidManifest.xml.
-  static const name = 'DSH Go';
+  static const name = forkProfileEnabled ? forkProductName : 'DSH Go';
 
   /// The in-app wordmark: the drawer's lockup, the welcome page and the brand mark's
   /// spoken label.

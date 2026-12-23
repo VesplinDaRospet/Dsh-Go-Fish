@@ -1,4 +1,4 @@
-// Keeps the agent host running. Installed as ~/.dsh-go/host/run.mjs, the one path a
+// Keeps the agent host running. Installed as ~/.dsh-go-fish/host/run.mjs, the one path a
 // login item points at; it stands alone there, as the versions beside it come and go.
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,16 @@ const EARLY_MS = 30_000, STEADY_MS = 10 * 60_000, MAX_WAIT_MS = 5 * 60_000;
 const STOP_POLL_MS = 200;
 const home = dirname(fileURLToPath(import.meta.url));
 const stateFile = join(home, 'state.json');
+// This installed supervisor is launched at login without the App's environment.
+// `home` is <fork-root>/host: its parent is the profile installed for this fork.
+// Always derive the host's own identity from that location. An inherited upstream
+// DSH_HOME or login-entry name must not reconnect the fork to shared engine state.
+const forkRoot = dirname(home);
+const forkDefaults = {
+  DSH_HOME: join(forkRoot, 'engine'),
+  DSH_GO_HOST_HOME: home,
+  DSH_GO_AUTOSTART_NAME: 'dsh-go-fish-agents',
+};
 // `stop` leaves this for a runner that is waiting to try again, with no host to ask.
 const stopFile = join(home, 'stop');
 const readState = () => JSON.parse(readFileSync(stateFile, 'utf8'));
@@ -72,8 +82,11 @@ function run(version) {
   return new Promise(resolve => {
     const log = openSync(join(home, 'last-run.log'), 'w', 0o600);
     // The host resolves login-shell/registry PATH lazily inside CliEnvironmentManager so startup never blocks on it.
-    const childEnv = withNodeDir({ ...process.env, DSH_GO_HOST_SUPERVISED: '1' });
-    child = spawn(process.execPath, [join(home, 'versions', version.hash, 'bin', 'dsh-go-agents.js'), 'serve', ...process.argv.slice(2)], {
+    const childEnv = withNodeDir({ ...process.env, ...forkDefaults, DSH_GO_HOST_SUPERVISED: '1' });
+    const callerArgs = process.argv.slice(2);
+    const hasData = callerArgs.some(arg => arg === '--data' || arg.startsWith('--data='));
+    const args = hasData ? callerArgs : [...callerArgs, '--data', join(forkRoot, 'agents')];
+    child = spawn(process.execPath, [join(home, 'versions', version.hash, 'bin', 'dsh-go-agents.js'), 'serve', ...args], {
       env: childEnv, cwd: homedir(), windowsHide: true, stdio: ['ignore', 'ignore', log],
     });
     closeSync(log);

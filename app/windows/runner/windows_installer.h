@@ -21,10 +21,10 @@ struct LaunchResult {
   std::string error_message;
 };
 
-// Reads HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DSHGo.
+// Reads HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DSHGoFish.
 bool GetAutoStart();
 
-// Writes or removes HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DSHGo.
+// Writes or removes HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DSHGoFish.
 bool SetAutoStart(bool enabled, const std::wstring& exe_path);
 
 // Resolves install directory, marker presence, and available disk space.

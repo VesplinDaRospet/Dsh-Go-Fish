@@ -5,7 +5,12 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 
-const NAME = 'dsh-go-agents';
+/// The installed fork supervisor selects its own entry name via the environment.
+export function autostartName(env = process.env) {
+  return env.DSH_GO_AUTOSTART_NAME?.trim() || 'dsh-go-agents';
+}
+export const AUTOSTART_NAME = autostartName();
+const NAME = AUTOSTART_NAME;
 
 const run = (file, args, input, timeoutMs = 15_000) => new Promise((resolve, reject) => {
   const child = execFile(file, args, { timeout: timeoutMs, windowsHide: true }, (failure, stdout, stderr) => {

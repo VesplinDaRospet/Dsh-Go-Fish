@@ -16,6 +16,7 @@ import '../l10n/l10n.dart' show appL10n;
 import '../remote/ssh/agent_host_package.dart';
 import '../state/agent_host_state.dart' show agentHostPackageProvider;
 import '../state/app_info.dart';
+import '../state/fork_profile.dart';
 import '../state/connection_state.dart'
     show HostConnection, thisHostAgentsConnectionProvider, thisHostPlaceProvider;
 import '../state/hosts_state.dart' show HostKind, HostRef, defaultHostProvider;
@@ -39,7 +40,13 @@ class LocalHostException implements Exception {
 
 /// Where things are on this computer; tests give a temporary home.
 class LocalHostPlace {
-  const LocalHostPlace({required this.home, this.bundledNode, this.dataRoot, this.environment = const {}});
+  const LocalHostPlace({
+    required this.home,
+    this.bundledNode,
+    this.dataRoot,
+    this.environment = const {},
+    this.forkProfile = forkProfileEnabled,
+  });
 
   /// Where `.dsh-go` is.
   final Directory home;
@@ -53,7 +60,10 @@ class LocalHostPlace {
   /// Added to what the host's processes get; `HOME` and `USERPROFILE` always point at [home].
   final Map<String, String> environment;
 
-  Directory get root => Directory('${home.path}/.dsh-go');
+  /// Selects the fork's own host, engine and data directories instead of upstream's.
+  final bool forkProfile;
+
+  Directory get root => Directory('${home.path}/${forkProfile ? forkStorageDirectoryName : upstreamStorageDirectoryName}');
   Directory get data => dataRoot ?? Directory('${root.path}/agents');
 
   /// Resolves the bundled Node executable, preferring `DSH_BUNDLED_NODE` when
@@ -80,12 +90,29 @@ class LocalHostPlace {
     return exists(nodePath) ? nodePath : null;
   }
 
-  static LocalHostPlace ofThisComputer() {
-    final env = Platform.environment;
+  static LocalHostPlace ofThisComputer({
+    Map<String, String>? environment,
+    String? executablePath,
+    bool? forkLayout,
+  }) {
+    final env = environment ?? Platform.environment;
     final home = Directory((Platform.isWindows ? env['USERPROFILE'] : null) ?? env['HOME'] ?? '.');
+    final fork = forkLayout ?? forkProfileEnabled;
+    final root = Directory('${home.path}/${fork ? forkStorageDirectoryName : upstreamStorageDirectoryName}');
     return LocalHostPlace(
       home: home,
-      bundledNode: resolveBundledNode(executablePath: Platform.resolvedExecutable, environment: env),
+      bundledNode: resolveBundledNode(executablePath: executablePath ?? Platform.resolvedExecutable, environment: env),
+      // An explicit data root makes every bundled-host command (install, update,
+      // start, stop) name its own ledger; neither side falls back to upstream's.
+      dataRoot: fork ? Directory('${root.path}/agents') : null,
+      environment: fork
+          ? {
+              'DSH_HOME': '${root.path}/engine',
+              'DSH_GO_HOST_HOME': '${root.path}/host',
+              'DSH_GO_AUTOSTART_NAME': 'dsh-go-fish-agents',
+            }
+          : const {},
+      forkProfile: fork,
     );
   }
 }

@@ -164,7 +164,7 @@ void TestHelperParamsAndNetshCommands() {
       CHECK(a0[7] == L"program=" + program);
     }
 
-    // 2. Delete stale "DSH Go 主机" inbound rule from any previous install path.
+    // 2. Delete stale "DSH Go Fish 主机" inbound rule from any previous install path.
     auto a1 = ParseCommandLine(cmds[1]);
     CHECK(a1.size() == 7);
     if (a1.size() == 7) {

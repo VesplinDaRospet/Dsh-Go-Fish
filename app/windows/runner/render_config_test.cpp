@@ -192,8 +192,8 @@ void TestParsingAndPersistence() {
 
   ::DeleteFileW(cfg.c_str());
   ::DeleteFileW(diag.c_str());
-  ::RemoveDirectoryW((profile_root + L"\\DSH Go\\DSH Go").c_str());
-  ::RemoveDirectoryW((profile_root + L"\\DSH Go").c_str());
+  ::RemoveDirectoryW((profile_root + L"\\DSH Go Fish\\DSH Go Fish").c_str());
+  ::RemoveDirectoryW((profile_root + L"\\DSH Go Fish").c_str());
   ::RemoveDirectoryW(profile_root.c_str());
 }
 

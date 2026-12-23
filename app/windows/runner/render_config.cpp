@@ -118,7 +118,7 @@ std::wstring JoinProfileFile(const std::wstring& appdata,
   if (base.empty()) {
     return std::wstring();
   }
-  return base + L"\\DSH Go\\DSH Go\\" + filename;
+  return base + L"\\DSH Go Fish\\DSH Go Fish\\" + filename;
 }
 
 bool EnsureParentDirectories(const std::wstring& file_path) {
