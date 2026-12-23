@@ -220,12 +220,14 @@ async function probePosixDesktopLock(home, effectiveEnv, knownPids) {
 }
 
 /** `dataRoot`: where this host keeps what it knows of the DSH it started (`dsh/`). `home`/`env`/`cliEnv`/`detectExternal`: for tests and shared env caching. */
-export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEnv, startMs = 55_000, detectExternal, webHive }) {
+export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEnv, startMs = 55_000, detectExternal, webHive, terminateProcess }) {
   const directory = join(dataRoot, 'dsh'), pidFile = join(directory, 'web.pid'), logFile = join(directory, 'web.log');
   const remotePidFile = join(home, '.dsh-app-remote', 'web.pid'), remoteLogFile = join(home, '.dsh-app-remote', 'web.log');
   const cliEnv = env === undefined ? (sharedCliEnv ?? new CliEnvironmentManager({ home })) : undefined;
   let installing, starting, stopping, restarting, versionCache, versionPending, externalCache, externalPending;
   let ownedPid, ownedExited = true, lifecycle = 0;
+  // Tests can supply a refusing terminator to exercise the unconfirmed-death path.
+  const terminate = terminateProcess ?? stopProcess;
 
   async function resolveEnv(refresh = false) {
     if (env !== undefined) return env;
@@ -559,7 +561,15 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
       if (exited || epoch !== lifecycle) break;
       await delay(100);
     }
-    if (child.pid && !exited) await stopProcess(child.pid);
+    if (child.pid && !exited) {
+      const ended = await terminate(child.pid);
+      if (!ended && alive(child.pid)) {
+        // Keep the child owned and its pid file in place: clearing either here
+        // would turn a failed startup cleanup into an untracked live engine.
+        if (ownedPid === child.pid) ownedExited = false;
+        throw Object.assign(new Error(`DSH did not start and process ${child.pid} could not be stopped`), { code: 'start-failed' });
+      }
+    }
     if (ownedPid === child.pid) { ownedPid = undefined; ownedExited = true; }
     await rm(pidFile, { force: true });
     if (epoch !== lifecycle) throw Object.assign(new Error('DSH start was cancelled'), { code: 'stopped' });
@@ -573,14 +583,15 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
       const stopped = await new Promise(resolve => {
         execFile(TASKKILL, ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5_000 }, failure => resolve(!failure));
       });
-      if (stopped) return;
+      if (stopped && !alive(pid)) return true;
     }
-    try { process.kill(pid); } catch { return; }
+    if (!alive(pid)) return true;
+    try { process.kill(pid); } catch { /* confirm below; the process may have exited or refused the signal */ }
     for (const until = Date.now() + 2_000; alive(pid) && Date.now() < until;) await delay(25);
-    if (alive(pid)) {
-      try { process.kill(pid, 'SIGKILL'); } catch { return; }
-      for (const until = Date.now() + 1_000; alive(pid) && Date.now() < until;) await delay(25);
-    }
+    if (!alive(pid)) return true;
+    try { process.kill(pid, 'SIGKILL'); } catch { /* report the observed state, not whether the signal threw */ }
+    for (const until = Date.now() + 1_000; alive(pid) && Date.now() < until;) await delay(25);
+    return !alive(pid);
   }
 
   async function stopManaged() {
@@ -602,8 +613,17 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
         verified = Boolean(found && await verifyLaunch(probeFor(found, targetPid, true)));
       }
       if (verified) {
-        await stopProcess(targetPid);
+        const ended = await terminate(targetPid);
+        if (!ended && alive(targetPid)) {
+          // The child survived termination (or its terminator could not confirm).
+          // Keep ownedPid/probes/web.pid so a later stop can retry the same target.
+          throw Object.assign(new Error(`Managed DSH process ${targetPid} did not stop`), { code: 'stop-failed' });
+        }
         stopped = true;
+      } else if (alive(targetPid) && probes.get(true)?.cannotVerify) {
+        // A busy inherited engine may reject authentication without being an
+        // unrelated stale PID. Refuse to claim it stopped or erase its ledger.
+        throw Object.assign(new Error(`Managed DSH process ${targetPid} could not be verified for stop`), { code: 'stop-failed' });
       }
     }
     ownedPid = undefined;

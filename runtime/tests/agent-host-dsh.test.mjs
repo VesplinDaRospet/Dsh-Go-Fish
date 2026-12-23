@@ -195,7 +195,62 @@ server.listen(0, '127.0.0.1', () => console.log('dsh web: http://127.0.0.1:' + s
   const nextHost = createDsh({ dataRoot, home, env: { PATH: bin }, startMs: 1800 });
   await assert.rejects(nextHost.start(), { code: 'start-failed' });
   assert.equal(readFileSync(launches, 'utf8').trim().split(/\r?\n/).length, 1, 'must not spawn a second engine while the inherited one is alive but busy');
-  assert.equal(readFileSync(join(dataRoot, 'dsh', 'web.pid'), 'utf8'), String(first.pid), 'the inherited engine keeps its pid record');
+  const pidPath = join(dataRoot, 'dsh', 'web.pid');
+  assert.equal(readFileSync(pidPath, 'utf8'), String(first.pid), 'the inherited engine keeps its pid record');
+  // Stopping an engine we cannot authenticate must not silently discard the
+  // only record of its PID. Refuse and leave both the ledger and probe state intact.
+  await assert.rejects(nextHost.stop(), { code: 'stop-failed' });
+  assert.equal(readFileSync(pidPath, 'utf8'), String(first.pid), 'failed stop keeps the live engine record');
+  assert.equal(readFileSync(launches, 'utf8').trim().split(/\r?\n/).length, 1, 'failed stop does not launch or delete an engine');
+});
+
+function aliveProcess(pid) {
+  try { process.kill(pid, 0); return true; } catch (failure) { return failure.code === 'EPERM'; }
+}
+
+async function reapRefusingFake(undo, pid) {
+  const reap = async () => {
+    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    for (const until = Date.now() + 3000; aliveProcess(pid) && Date.now() < until;) await delay(25);
+  };
+  undo(reap);
+  return reap;
+}
+
+test('dsh boot: a managed child that survives termination stays owned and refuses stop', TIMEOUT, async t => {
+  const undo = cleanup(t);
+  const { root, home, dataRoot } = makeWorkspace(undo);
+  const { bin } = writeFakeDsh(root, STRICT_DSH_SCRIPT);
+  const dsh = createDsh({ dataRoot, home, env: { PATH: bin }, startMs: 6000, terminateProcess: async () => false });
+  const started = await dsh.start();
+  const reap = await reapRefusingFake(undo, started.pid);
+  const pidPath = join(dataRoot, 'dsh', 'web.pid');
+  await assert.rejects(dsh.stop(), { code: 'stop-failed' });
+  assert.equal(aliveProcess(started.pid), true, 'the fixture still simulates a process that refused termination');
+  assert.equal(readFileSync(pidPath, 'utf8'), String(started.pid), 'a failed stop keeps ownership of the surviving child');
+  assert.equal((await dsh.status()).running, true, 'the surviving child remains observable to the same host');
+  await reap();
+  assert.equal(aliveProcess(started.pid), false, 'the fixture is actually dead before the retry');
+  await dsh.stop();
+  assert.equal(existsSync(pidPath), false, 'once the child is actually gone, stop can clear the ledger');
+});
+
+test('dsh boot: failed cleanup after startup timeout keeps the live child owned', TIMEOUT, async t => {
+  const undo = cleanup(t);
+  const { root, home, dataRoot } = makeWorkspace(undo);
+  const unavailable = STRICT_DSH_SCRIPT.replace("if (req.method === 'GET' && url.pathname === '/' && url.searchParams.get('token') === token) {", 'if (false) {').replace('res.statusCode = 401;', 'res.statusCode = 503;');
+  const { bin } = writeFakeDsh(root, unavailable);
+  const dsh = createDsh({ dataRoot, home, env: { PATH: bin }, startMs: 350, terminateProcess: async () => false });
+  await assert.rejects(dsh.start(), { code: 'start-failed', message: /could not be stopped/ });
+  const pidPath = join(dataRoot, 'dsh', 'web.pid');
+  const pid = Number(readFileSync(pidPath, 'utf8'));
+  const reap = await reapRefusingFake(undo, pid);
+  assert.equal(Number.isInteger(pid) && aliveProcess(pid), true, 'startup timeout must not orphan an unstopped child by deleting its ledger');
+  await assert.rejects(dsh.stop(), { code: 'stop-failed' });
+  assert.equal(readFileSync(pidPath, 'utf8'), String(pid));
+  await reap();
+  await dsh.stop();
+  assert.equal(existsSync(pidPath), false, 'confirmed death releases the preserved ledger');
 });
 
 test('Windows managed web and both ACP scans skip the Desktop private shim even with npm off PATH', { skip: !WINDOWS }, async t => {
