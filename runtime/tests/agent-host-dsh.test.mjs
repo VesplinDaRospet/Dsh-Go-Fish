@@ -162,6 +162,42 @@ test('a busy managed process keeps its pid file instead of spawning a second web
   assert.equal(readFileSync(join(dataRoot, 'dsh', 'web.pid'), 'utf8'), String(first.pid));
 });
 
+test('dsh boot: a busy inherited engine without a verified cookie blocks a second launch', TIMEOUT, async t => {
+  const undo = cleanup(t);
+  const { root, home, dataRoot } = makeWorkspace(undo);
+  const launches = join(root, 'launches.txt');
+  const busyFlag = join(root, 'busy.flag');
+  const script = `
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('0.3.0-inherited'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(launches)}, String(process.pid) + '\\n');
+const token = 'inherited-launch-token';
+const server = require('node:http').createServer((req, res) => {
+  if (fs.existsSync(${JSON.stringify(busyFlag)})) { res.statusCode = 503; res.end('busy'); return; }
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (req.method === 'GET' && url.pathname === '/' && url.searchParams.get('token') === token) {
+    res.writeHead(303, { location: './', 'set-cookie': 'dsh-auth-inherited=v1.ok; Path=/; HttpOnly' });
+    res.end();
+    return;
+  }
+  res.statusCode = 401;
+  res.end();
+});
+server.listen(0, '127.0.0.1', () => console.log('dsh web: http://127.0.0.1:' + server.address().port + '/?token=' + token));
+`;
+  const { bin } = writeFakeDsh(root, script);
+  const firstHost = createDsh({ dataRoot, home, env: { PATH: bin }, startMs: 6000 });
+  undo(() => firstHost.stop());
+  const first = await firstHost.start();
+  writeFileSync(busyFlag, 'busy');
+  // A replacement host has no ownedPid or cached cookie for the still-live engine.
+  const nextHost = createDsh({ dataRoot, home, env: { PATH: bin }, startMs: 1800 });
+  await assert.rejects(nextHost.start(), { code: 'start-failed' });
+  assert.equal(readFileSync(launches, 'utf8').trim().split(/\r?\n/).length, 1, 'must not spawn a second engine while the inherited one is alive but busy');
+  assert.equal(readFileSync(join(dataRoot, 'dsh', 'web.pid'), 'utf8'), String(first.pid), 'the inherited engine keeps its pid record');
+});
+
 test('Windows managed web and both ACP scans skip the Desktop private shim even with npm off PATH', { skip: !WINDOWS }, async t => {
   const undo = cleanup(t);
   const { root, home, dataRoot } = makeWorkspace(undo);

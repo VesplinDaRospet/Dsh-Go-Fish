@@ -255,9 +255,17 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
 
   async function verifyLaunch(slot) {
     const login = await requestIndex(slot, true);
-    if (login?.statusCode !== 303 && login?.statusCode !== 302) return false;
-    slot.cookie = login.headers['set-cookie']?.find(value => value.startsWith('dsh-auth-'))?.split(';', 1)[0];
-    return Boolean(slot.cookie);
+    const status = login?.statusCode;
+    const redirect = status === 302 || status === 303;
+    const cookie = redirect ? login.headers['set-cookie']?.find(value => value.startsWith('dsh-auth-'))?.split(';', 1)[0] : undefined;
+    // A live engine can be too busy to mint a cookie. Transport failures,
+    // throttling and 5xx do not prove that its PID is stale; a redirect from
+    // the launch endpoint is still evidence of a managed engine even if its
+    // cookie is malformed. Only negative HTTP answers release the guard.
+    slot.cannotVerify = status === undefined || status === 408 || status === 425 || status === 429 || status >= 500 || (redirect && !cookie);
+    if (!redirect) return false;
+    slot.cookie = cookie;
+    return Boolean(cookie);
   }
 
   async function checkIndex(slot) {
@@ -494,7 +502,10 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
     if (have) return have;
     // A busy child can miss a probe. Keep its pid and launch log until it exits or is explicitly stopped.
     const known = probes.get(true);
-    if ((ownedPid && !ownedExited) || (known?.cookie && alive(known.pid))) {
+    // After a host restart ownedPid is empty. A still-live inherited engine that
+    // could not mint a cookie must keep its single pid/log ledger too: spawning
+    // a replacement would overwrite it and leave the old process untracked.
+    if ((ownedPid && !ownedExited) || (known && alive(known.pid) && (known.cookie || known.cannotVerify))) {
       throw Object.assign(new Error('Managed DSH is still running but did not respond'), { code: 'start-failed' });
     }
     if (webHive?.running()) {
