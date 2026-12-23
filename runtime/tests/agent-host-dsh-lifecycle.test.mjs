@@ -3,7 +3,7 @@
 // and dual-instance status reporting (issues #3907, #3908, #3895).
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -412,6 +412,54 @@ test('GET /dsh-go/v1/dsh exposes externalInstances and dualInstance when another
   assert.equal('dualInstance' in afterStop.body, false);
   assert.equal('externalInstances' in afterStop.body, false);
   assert.equal(alive(remote.pid), true);
+});
+
+
+// Reboot regression: Windows reused the old engine PID for an unrelated program.
+// Its silence on the stale URL must not be mistaken for an inherited busy engine.
+test('a recycled PID with an unanswered stale log does not block stop or start', TIMEOUT, async t => {
+  const undo = cleanup(t);
+  const { root, home } = makeWorkspace(undo);
+  const { bin, stateFile } = writeCountingFakeDsh(root);
+  const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000);'], { stdio: 'ignore', windowsHide: true });
+  undo(async () => {
+    try { bystander.kill('SIGKILL'); } catch { /* gone */ }
+    await waitDead(bystander.pid, 2000);
+  });
+  assert.ok(Number.isInteger(bystander.pid) && bystander.pid > 0);
+
+  const dataRoot = join(root, 'reused-pid');
+  mkdirSync(join(dataRoot, 'dsh'), { recursive: true });
+  const pidPath = join(dataRoot, 'dsh', 'web.pid'), logPath = join(dataRoot, 'dsh', 'web.log');
+  const old = new Date(Date.now() - 60_000);
+  function leaveStaleLedger() {
+    writeFileSync(pidPath, String(bystander.pid));
+    writeFileSync(logPath, 'dsh web: http://127.0.0.1:1/?token=stale-reused-pid\n');
+    utimesSync(pidPath, old, old);
+    utimesSync(logPath, old, old);
+  }
+  const dsh = createDsh({ dataRoot, home, env: { PATH: bin }, startMs: 15_000 });
+  undo(() => dsh.stop());
+
+  // Stop/close run when the host is already gone: a recycled PID is not an engine to preserve.
+  leaveStaleLedger();
+  assert.deepEqual(await dsh.stop(), { stopped: false });
+  assert.equal(alive(bystander.pid), true, 'the unrelated process must never be terminated');
+  assert.equal(existsSync(pidPath), false, 'the stale ledger must be cleared');
+
+  // A fresh host has no in-memory history: the same stale ledger must not block start.
+  leaveStaleLedger();
+  const started = await dsh.start();
+  assert.equal(started.running, true);
+  assert.equal(started.managed, true);
+  assert.notEqual(started.pid, bystander.pid, 'start must spawn a fresh engine, not adopt the bystander PID');
+  assert.equal(alive(bystander.pid), true);
+  assert.equal(JSON.parse(readFileSync(stateFile, 'utf8')).count, 1);
+  assert.equal(Number(readFileSync(pidPath, 'utf8')), started.pid);
+  const finalStop = await dsh.stop();
+  assert.equal(finalStop.stopped, true);
+  assert.equal(await waitDead(started.pid), true);
+  assert.equal(alive(bystander.pid), true);
 });
 
 test('concurrent start() while stop() is tearing down waits for stop() and keeps the new web.pid intact', TIMEOUT, async t => {

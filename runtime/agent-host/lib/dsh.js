@@ -3,7 +3,7 @@
 // `dsh web --host 127.0.0.1 --port 0 --no-open`, like the app does over SSH (remote_bootstrap.dart).
 import { execFile, spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { chmod, mkdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readlink, rm, stat, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -155,6 +155,30 @@ function output(command, args, { env, timeout = 15_000 } = {}) {
 }
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (failure) { return failure.code === 'EPERM'; } };
+
+// A PID is only a name Windows can reuse after a reboot. Our pid file is written
+// after spawn(), so the recorded engine must have started no later than that
+// file. A process that started later is a different process reusing the PID.
+const PID_LEDGER_SLACK_MS = 2_000;
+function processStartedAt(pid) {
+  if (!WINDOWS) return Promise.resolve(undefined);
+  const query = "$p = Get-CimInstance Win32_Process -Filter 'ProcessId=" + pid + "' -ErrorAction SilentlyContinue; if ($p -and $p.CreationDate) { $p.CreationDate.ToUniversalTime().ToString('o') }";
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', query], { timeout: 8_000, windowsHide: true }, (failure, stdout) => {
+      const startedAt = Date.parse(String(stdout ?? '').trim());
+      resolve(!failure && Number.isFinite(startedAt) ? startedAt : undefined);
+    });
+  });
+}
+
+// Only positive evidence of reuse releases an ownership guard. If the OS query
+// is unavailable, keep the old conservative behavior instead of spawning a
+// duplicate next to an engine that may simply be busy.
+async function pidWasRecycled(pidPath, pid) {
+  if (!WINDOWS) return false;
+  const [ledger, startedAt] = await Promise.all([stat(pidPath).catch(() => undefined), processStartedAt(pid)]);
+  return Boolean(ledger && startedAt !== undefined && startedAt > ledger.mtimeMs + PID_LEDGER_SLACK_MS);
+}
 
 function launchOf(text) {
   const line = text.match(LAUNCH)?.at(-1);
@@ -338,7 +362,14 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
     const pid = Number(await readFile(pidPath, 'utf8').catch(() => ''));
     if (!pid || !alive(pid)) return undefined;
     const found = launchOf(await readFile(logPath, 'utf8').catch(() => ''));
-    if (found && await answers(found, pid, managed)) return { ...found, pid, managed };
+    if (!found) return undefined;
+    if (await answers(found, pid, managed)) return { ...found, pid, managed };
+    // A reboot can hand the old engine PID to an unrelated program (or another
+    // Node process) whose silence must not look like a busy inherited engine.
+    if (managed && await pidWasRecycled(pidPath, pid)) {
+      if (probes.get(managed)?.pid === pid) probes.delete(managed);
+    }
+    return undefined;
   }
 
   /** Prefer our own healthy process, then an opted-in Web instance or the SSH launch. */
@@ -606,8 +637,11 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
     const targetPid = pid || (ownedPid && !ownedExited ? ownedPid : 0);
     if (targetPid && targetPid !== process.pid) {
       // Only stop a process we spawned or whose web.log proves it is our managed `dsh web` (never kill a recycled PID or DSH Desktop).
-      let verified = targetPid === ownedPid && !ownedExited;
-      if (!verified && alive(targetPid)) {
+      const owned = targetPid === ownedPid && !ownedExited;
+      const live = alive(targetPid);
+      const recycled = live && !owned && await pidWasRecycled(pidFile, targetPid);
+      let verified = owned;
+      if (!verified && live && !recycled) {
         const found = launchOf(await readFile(logFile, 'utf8').catch(() => ''));
         // A 200 from a recycled port is insufficient authority to kill an inherited PID.
         verified = Boolean(found && await verifyLaunch(probeFor(found, targetPid, true)));
@@ -620,7 +654,7 @@ export function createDsh({ dataRoot, home = homedir(), env, cliEnv: sharedCliEn
           throw Object.assign(new Error(`Managed DSH process ${targetPid} did not stop`), { code: 'stop-failed' });
         }
         stopped = true;
-      } else if (alive(targetPid) && probes.get(true)?.cannotVerify) {
+      } else if (live && !recycled && probes.get(true)?.cannotVerify) {
         // A busy inherited engine may reject authentication without being an
         // unrelated stale PID. Refuse to claim it stopped or erase its ledger.
         throw Object.assign(new Error(`Managed DSH process ${targetPid} could not be verified for stop`), { code: 'stop-failed' });
