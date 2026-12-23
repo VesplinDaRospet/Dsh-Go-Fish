@@ -39,6 +39,7 @@ final updateInstallerProvider = Provider<UpdateInstaller>(
 );
 final privilegedInstallerProvider = Provider<PrivilegedInstaller>((ref) => const ChannelPrivilegedInstaller());
 final updateSourcesProvider = Provider<UpdateSources>((ref) => defaultUpdateSources());
+final forkFrozenUpdatesProvider = Provider<bool>((ref) => forkFrozenUpdates);
 final updateClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// Flutter's `appFlavor` (`--flavor arm64`); the native ABI is the fallback.
@@ -376,15 +377,23 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         state = state.copyWith(installRoute: UpdateInstallRoute.system, privilegedErrorCode: () => null);
       }
     });
+    final current = AppVersion.tryParse(AppInfo.version) ?? const AppVersion(0, 0, 0);
+    if (ref.read(forkFrozenUpdatesProvider)) {
+      // A self-managed build upgrades only by installing a release we built and
+      // validated. Do not read a cached upstream offer, probe a feed, or let a
+      // launch/manual check enter the download and installer paths.
+      _loading = Future.value();
+      return AppUpdateState(current: current, loaded: true, installable: false, autoCheck: false);
+    }
     _loading = _load();
     if (_noticeOnly) {
       return AppUpdateState(
-        current: AppVersion.tryParse(AppInfo.version) ?? const AppVersion(0, 0, 0),
+        current: current,
         installable: false,
         noticeOnly: true,
       );
     }
-    return AppUpdateState(current: AppVersion.tryParse(AppInfo.version) ?? const AppVersion(0, 0, 0));
+    return AppUpdateState(current: current);
   }
 
   /// Completes once preferences, the installed version and startup cleanup are ready.

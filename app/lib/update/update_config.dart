@@ -16,7 +16,14 @@
 ///   asks another manifest in place of the copy's (empty string = none);
 /// - `--dart-define=DSH_UPDATE_MIRRORS=https://a.example/,https://b.example/`
 ///   replaces the public GitHub accelerator list (empty string = none).
+/// - `--dart-define=DSH_FORK_FROZEN_UPDATES=true` ships the self-managed fork:
+///   no update sources and no automatic or manual in-app upgrade offers.
 library;
+
+/// Set only by the fork's release build. Ordinary upstream behavior stays the
+/// default for upstream tests; a frozen build cannot be switched back on from
+/// saved preferences or the UI.
+const forkFrozenUpdates = bool.fromEnvironment('DSH_FORK_FROZEN_UPDATES');
 
 /// GitHub repository the releases live in.
 const updateRepo = 'ccch1mneyyy/dsh-go';
@@ -158,8 +165,17 @@ const _betaOriginDefine = String.fromEnvironment('DSH_BETA_CHANNEL_ORIGIN', defa
 /// Whether this build is pinned to the standalone `DSH Run` preview track.
 bool get isRunUpdateChannel => _channelDefine.trim().toLowerCase() == runUpdateChannel;
 
+/// No release endpoints: neither automatic checks nor a manual check can reach
+/// the upstream author's download or installation paths in a frozen build.
+UpdateSources frozenUpdateSources() => const UpdateSources(
+  channel: null,
+  feed: null,
+  useGithubApi: false,
+  mirrors: [],
+);
+
 /// The configuration the app ships with (see the library comment for overrides).
-UpdateSources defaultUpdateSources() => buildUpdateSources(
+UpdateSources defaultUpdateSources() => forkFrozenUpdates ? frozenUpdateSources() : buildUpdateSources(
   mirror: _mirrorDefine,
   feed: _feedDefine == _unset ? null : _feedDefine,
   accelerators: _mirrorsDefine == _unset ? null : _mirrorsDefine,

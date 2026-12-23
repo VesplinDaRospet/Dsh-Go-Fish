@@ -58,7 +58,9 @@ $buildArgs = @(
   'build', 'windows', '--release', '--no-pub',
   '--build-name', $version,
   '--build-number', "$code",
-  "--dart-define=DSH_APP_VERSION=$appVersion"
+  "--dart-define=DSH_APP_VERSION=$appVersion",
+  # Fish stable edition: upgrades are explicit new builds, never an in-app upstream replacement.
+  '--dart-define=DSH_FORK_FROZEN_UPDATES=true'
 ) + $entryArgs
 
 if ($DryRun) {
