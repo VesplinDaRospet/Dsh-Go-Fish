@@ -1009,7 +1009,7 @@ packages:
     source: hosted
     version: "2.4.3"
   shared_preferences_windows:
-    dependency: "direct overridden"
+    dependency: "direct dev"
     description:
       path: "../packages/shared_preferences_windows_fish"
       relative: true
