@@ -195,3 +195,48 @@ $out = 'C:\Fish_tank\src\builds\dsh-go-fish\<本次标签>'
 3. 改动面测试：Host 用固定 Node 跑三条；Flutter 跑对应回归；UI 有意变更才定向更新并目检快照。
 4. x64 VS 环境走 `tooling/build-desktop.ps1` 出独立 release；核对打印版本、哈希和仓库卫生。
 5. 切包前备份在用安装；切完验进程树/托管引擎/Remote/真实 UI。失败就换回备份，数据不跟着删。
+
+
+## 8. Fish 自管薄壳更新方案（本地候选，未打包、未部署）
+
+状态日期：2026-12-25。**本提交只记录更新方案；实现仍在本地工作树，未随方案提交、打包、推送发布或切现役。** 先前隔离构建的 ZIP 已按用户要求撤回并删除，不作为交付物。现役安装、官方 DSH 引擎、插件与用户数据未改。
+
+目标：把 DSH Go 外壳瘦成只负责自管官方 DSH 的薄壳，保留大肥鱼 Claude 风格、普通聊天/工具卡/Markdown/图片文件/会话/设置、手机 Remote LAN/P2P，以及官方完整 Cordis 插件生态；拆掉酒馆、蜂巢、伙伴和辅助宿主里的无关服务。
+
+### 8.1 已完成但尚未提交的实现候选
+
+- **薄壳宿主**：新入口 runtime/agent-host/bin/dsh-fish-shell.js；核心 lib/shell-host.js 只组合官方 createDsh、CLI 环境、持久壳身份、RemoteManager、诊断和实例账本。从入口静态可达的图不加载 AgentHub、webHive、旧 Gateway 或 agents routes；旧入口保留为兼容别名，不再启动旧宿主。历史后端源码尚在仓库/包内，不是全部物理清仓。
+- **兼容协议**：根响应保持 name=dsh-go-agent-host，并带 shell=dsh-fish-shell、slim=true；原认证 Cookie 名和 ping 字段不变。旧 /dsh-go/v1/gateway、dsh 的 join-desktop、agent-host 的 restart-idle 返回 HTTP 410 REMOVED_FEATURE。安装/监督器/自启仍复用原所有权状态机；安装器校验新入口，运行中新宿主收到旧 restart-idle 后由安装器改发显式 restart，经 exit75 由监督器换版。
+- **Remote 保留**：直接 LAN/P2P 策略不变（DSH_GO_P2P=1 且未开允许 Relay 时只广告 lan/p2p、过滤 relay candidate、非允许 transport 报 TRANSPORT_NOT_ALLOWED）；保留 remote.secure.16m.v1 与大历史传输修复及 multipart 图片恢复。host-tunnel 对旧 hub 资源改懒加载，空 hub 时 call/image/watch 返回/拒绝 UNSUPPORTED；watch 懒加载同时取 agentFailure、agentString。跨主机 Hive companion tunnel 明确不支持。
+- **Flutter 删减**：已从源码删除 ui/tavern、tavern/、ui/hive、companion/、ui/companion/ 及相互依赖的伙伴语音、朗读、宠物/伙伴工坊、头像/日志/提醒/主题等附属入口；移除对应模式、深链、导入、Social、旧 Gateway 面板与过期专属测试。普通聊天、主题、工作模式和伙伴之外的核心设置保留；伙伴按用户决定整体退出。
+- **改动规模与备份**：最后核对相对 HEAD 为 1,516 个跟踪文件变化（804 增、626,882 删），其中含开工前已有的未提交修复，不能全部算成本次创作。禁止用 git checkout/reset 回退整个工作树；改前基线备份在 workland/backups/shell-slim-pre-20261225T172715Z/，仅代表开工前状态。
+
+### 8.2 已取得的验证证据
+
+- **静态**：固定 Node --check 通过；从 shell-host 的静态递归图 19 个 JS 文件，无旧重模块；固定 Flutter 3.47.7 flutter analyze --no-pub exit 0，No issues found。
+- **Node 自动回归**：固定 Node 22.24.0 执行 node --test tests/fish-shell-host.test.mjs tests/agent-host-remote.test.mjs：23 项，22 pass、1 skip（旧多主机 Hive CLI，功能已删）、0 fail。覆盖静态边界、认证/410、身份持久化、幂等关闭、Remote 登录/配对/隧道/传输限制/multipart 图片修复等。另在专用临时 profile 实测 CLI start → status → stop/uninstall 成功。
+- **Flutter 定向回归**：需 DSH_TEST_FONT_DIR=C:/Fish_tank/src/toolchains/test-fonts。flutter test --no-pub test/remote/agent_host_link_test.dart test/remote/agent_host_state_test.dart test/desktop/local_computer_test.dart：+21 全通过，覆盖宿主安装/启动/发现/升级换版/停止/卸载、Remote 账户、桌面本机自管。
+- **真实隔离首启冒烟（2026-12-25）**：从先前已编译候选解到专用测试目录，使用独立临时 USERPROFILE/APPDATA/LOCALAPPDATA/TEMP，以官方脚本打印的 2.3.0+12260224 候选在临时配置自动安装并启动。实际观察到 dsh_go.exe → 临时 profile 下 run.mjs 监督器 → 隔离版本目录 dsh-fish-shell.js → 官方 dsh web 的进程链；cua 找到窗口标题 DSH Go Fish，原生窗口可见，进程 Responding=True。临时令牌访问薄壳：ping 200 slim=true；根 200 且 name/shell/slim 正确；无令牌 401；三个已下线动作均 410 REMOVED_FEATURE 且不影响运行。托管引擎状态为 installed/running/managed=true、version=0.3.0-rc.4；其认证握手后官方页面返回 200 text/html、标题 DeepSeek Harness（51442 字节）。Remote 账户接口 signedIn=false、status=off（全新 profile 未登录）。宿主正常 stop 接口返回 200，监督器、薄壳、官方引擎三个隔离 node 进程全部退出。脱敏记录见 workland/reports/fish-shell-selftest-20261225.md；临时解包目录及生成的主机密钥/配置随后已删除。
+- **本次冒烟的边界**：只验证新壳真实冷启动及基础接口；没有登录现役账号、发送真实模型消息或测试图片上传下载、设置持久性、Remote LAN/P2P 真机。cua 截图反复 WINDOW_CHANGED，未完成像素级目检；关闭按钮/后台快捷键没有让自测桌面退出，最终仅定向清理自己启动的桌面 PID，因此不把前台人工关闭/托盘退出算通过。真机可用性仍未宣布全绿。
+
+### 8.3 已知未过关项与自测清单（打包前必须处理）
+
+- **旧断言与金标**：较广的 Flutter 定向 test/theme、test/themes、test/onboarding、settings/search、chat_screen、chat_shell、test/remote 曾为 +980、~44 跳过、-78 失败；主要是仍期待酒馆/伙伴入口的旧文案断言与旧界面 golden 像素快照。报告 workland/reports/fish-shell-flutter-tests.txt。必须确认每条是有意删入口或有意界面变化，逐张目检后更新快照；不能把失败静默删掉或直接当绿，也未跑全仓 1300+ 测试。
+- **界面走查**：在有可用截图/前台输入的条件下，从全新 profile 走一遍语言/引导、普通工作聊天首屏、历史会话打开、新建与发送、工具卡/权限提示、Markdown/代码/图片/文件预览、设置保存和重启恢复。当前仅证明进程、壳协议与引擎页面可用。
+- **真消息与附件**：使用专用测试配置/账号验证真实回复流、停止生成、断线重连、手机图片/大文件 multipart 和 >16MB 历史；不拿正式用户数据做破坏性测试。
+- **Remote 真机**：在隔离版本上验 LAN/P2P 配对、Remote 账户、主机切换、前后台重连与图片；确认直连策略未回归。不启用跨主机 Hive。
+- **生命周期**：在有交互桌面的真实前台走清关闭按钮、托盘退出、退出时引擎收尾、更新/重启换版、崩溃恢复，确认无孤儿或误杀引擎。自动回归通过不替代这一项。
+- **清理与说明**：对外候选说明中不保留酒馆/伙伴可用暗示；决定旧后端源码/旧包是否另做物理清理，清理时必须连带专用测试与打包清单，勿误删官方引擎或普通聊天/Remote。
+- **隔离卫生**：构建脚本可能重写生成插件注册文件；提交实现前审查 git diff，只提交预期源码/测试，不提交 app/build、.dart_tool、日志、本机绝对路径配置或生成物。禁止 git add -A。
+
+### 8.4 自测通过后的发布步骤（当前不执行）
+
+1. 上述界面、真消息/附件、Remote 真机、生命周期验收全部通过，并记录剩余未测范围；未通过就不进入打包。
+2. 清理/更新过时断言和金标后重跑受影响的 Flutter 集合、Node 薄壳/Remote 全量相关回归、analyze；固定工具链与字体，不用系统路径里的随手版本。
+3. 经用户明确同意才打包：固定 x64 VS 环境调用 tooling/build-desktop.ps1 -Flutter 固定路径 -Out 新标签目录 -NoInstaller；产物放独立新目录，绝不覆盖在用安装。核对实际打印版本、归档含新入口、大小/哈希及仓库卫生。
+4. 先保留现役安装/数据备份；用候选独立 profile 实机再验。切换只在明确批准后执行，失败按备份换回；数据不跟源码回滚一起删。本轮没有执行第 3–4 步。
+
+### 8.5 回退与提交边界
+
+- 本方案提交仅含 FORK.md：不改任何可执行文件、不部署、不创建发布包。实现候选仍留在本地工作树供后续自测；工作树有开工前的未提交改动和本轮大批删减，回退需结合备份/分文件审查，不能 reset --hard。
+- 官方 DSH 引擎目录不动；临时自测引擎虽以本机已装官方入口运行，但只读写临时 profile 的引擎数据。现役 DSH Go 进程及手机此前修复的旧运行时不受本轮操作影响。
