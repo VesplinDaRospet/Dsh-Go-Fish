@@ -26,7 +26,6 @@ import '../../ui/common/app_dialog.dart';
 import '../../ui/common/empty_view.dart';
 import '../../ui/common/expand_reveal.dart';
 import '../../ui/common/status_dot.dart';
-import '../../ui/hive/hive_bits.dart' show hiveAgo;
 import '../../ui/remote/host_status.dart' show hostKindIcon;
 import '../../ui/remote/ssh_host_form.dart';
 import '../../ui/shell/page_frame.dart';
@@ -75,6 +74,8 @@ class DevicesPage extends ConsumerWidget {
       devices: gateway?.devices ?? const [],
       relay: gateway?.relay,
       remoteAccount: computer.remoteAccount,
+      // The Fish shell host has no legacy Gateway/Hive device registry.
+      gatewayAvailable: gateway != null,
     );
     return AppBackdrop(
       child: Scaffold(
@@ -110,7 +111,11 @@ class DevicesPage extends ConsumerWidget {
                   const SizedBox(height: 20),
                   _FirewallNotice(firewall: gateway?.firewall),
                   const SizedBox(height: 8),
-                  if (side)
+                  if (gateway == null)
+                    // Keep the hosted services that work without the retired
+                    // Gateway; never advertise pairing or a device registry.
+                    list
+                  else if (side)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: box.maxWidth >= 860 ? 28 : 20,
@@ -469,10 +474,7 @@ class _PairPane extends ConsumerWidget {
         children: [
           Text(l10n.desktopPairTitle, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
-          Text(
-            l10n.desktopPairHint,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-          ),
+          Text(l10n.desktopPairHint, style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary)),
           const SizedBox(height: 18),
           const PairCard(size: DevicesPage.pairWidth - 44),
           const SizedBox(height: 12),
@@ -515,9 +517,10 @@ class _PairPane extends ConsumerWidget {
 }
 
 class _DeviceList extends ConsumerStatefulWidget {
-  const _DeviceList({required this.devices, this.relay, this.remoteAccount});
+  const _DeviceList({required this.devices, required this.gatewayAvailable, this.relay, this.remoteAccount});
 
   final List<GatewayDevice> devices;
+  final bool gatewayAvailable;
   final GatewayRelayState? relay;
   final RemoteAccountState? remoteAccount;
 
@@ -542,90 +545,92 @@ class _DeviceListState extends ConsumerState<_DeviceList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GlassSurface(
-          key: const ValueKey('devices-list-card'),
-          tier: GlassTier.card,
-          borderRadius: AppShape.radiusXl,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.desktopDevicesKnown,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        if (sorted.isNotEmpty)
-                          DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: desktopWell(context),
-                              shape: StadiumBorder(side: BorderSide(color: hairline, width: 0.5)),
+        if (widget.gatewayAvailable)
+          GlassSurface(
+            key: const ValueKey('devices-list-card'),
+            tier: GlassTier.card,
+            borderRadius: AppShape.radiusXl,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.desktopDevicesKnown,
+                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              child: Text(
-                                '${sorted.length}',
-                                style: AppType.tabular(
-                                  theme.textTheme.labelSmall!.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
+                          ),
+                          if (sorted.isNotEmpty)
+                            DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: desktopWell(context),
+                                shape: StadiumBorder(side: BorderSide(color: hairline, width: 0.5)),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                child: Text(
+                                  '${sorted.length}',
+                                  style: AppType.tabular(
+                                    theme.textTheme.labelSmall!.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.desktopDevicesKnownHint,
-                      style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, thickness: 0.5, indent: 22, endIndent: 22, color: hairline),
-              AnimatedSwitcher(
-                duration: AppMotion.of(context, AppMotion.standard),
-                child: sorted.isEmpty
-                    ? const _NoDevices(key: ValueKey('none'))
-                    : Padding(
-                        key: const ValueKey('list'),
-                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final device in sorted)
-                              _Arrive(
-                                key: ValueKey(device.id),
-                                fresh: _known.add(device.id),
-                                child: _DeviceRow(device: device),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
-              ),
-            ],
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.desktopDevicesKnownHint,
+                        style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, thickness: 0.5, indent: 22, endIndent: 22, color: hairline),
+                AnimatedSwitcher(
+                  duration: AppMotion.of(context, AppMotion.standard),
+                  child: sorted.isEmpty
+                      ? const _NoDevices(key: ValueKey('none'))
+                      : Padding(
+                          key: const ValueKey('list'),
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final device in sorted)
+                                _Arrive(
+                                  key: ValueKey(device.id),
+                                  fresh: _known.add(device.id),
+                                  child: _DeviceRow(device: device),
+                                ),
+                            ],
+                          ),
+                        ),
+                ),
+              ],
+            ),
           ),
-        ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 10,
           runSpacing: 8,
           children: [
-            _DeviceActionButton(
-              icon: AppIcons.link,
-              label: l10n.desktopJoin,
-              onPressed: () => unawaited(_join(context, ref)),
-            ),
+            if (widget.gatewayAvailable)
+              _DeviceActionButton(
+                icon: AppIcons.link,
+                label: l10n.desktopJoin,
+                onPressed: () => unawaited(_join(context, ref)),
+              ),
             _DeviceActionButton(
               key: const ValueKey('devices-add-ssh'),
               icon: hostKindIcon(HostKind.ssh),
@@ -709,9 +714,7 @@ class _DeviceListState extends ConsumerState<_DeviceList> {
         } catch (retryError) {
           messenger?.showSnackBar(
             SnackBar(
-              content: Text(
-                _isRelayAuthError(retryError) ? l10n.desktopJoinRelayAuthFailed : l10n.desktopJoinFailed,
-              ),
+              content: Text(_isRelayAuthError(retryError) ? l10n.desktopJoinRelayAuthFailed : l10n.desktopJoinFailed),
             ),
           );
           return;
@@ -861,7 +864,7 @@ class _DeviceRowState extends ConsumerState<_DeviceRow> {
         : device.lastSeen == null
         ? l10n.desktopAway
         : l10n.desktopAwaySince(
-            hiveAgo(l10n, device.lastSeen!.millisecondsSinceEpoch, pairClock().millisecondsSinceEpoch),
+            _lastSeenAgo(l10n, device.lastSeen!.millisecondsSinceEpoch, pairClock().millisecondsSinceEpoch),
           );
     final path = device.online ? device.path : null;
     void menu() => unawaited(_remove(context, ref));
@@ -926,14 +929,11 @@ class _DeviceRowState extends ConsumerState<_DeviceRow> {
                             color: colors.textTertiary,
                           ),
                           const SizedBox(width: 5),
-                          Text(
-                            switch (path) {
-                              GatewayPath.lan => l10n.desktopPathLan,
-                              GatewayPath.p2p => l10n.desktopPathP2p,
-                              GatewayPath.relay => l10n.desktopPathRelay,
-                            },
-                            style: theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary),
-                          ),
+                          Text(switch (path) {
+                            GatewayPath.lan => l10n.desktopPathLan,
+                            GatewayPath.p2p => l10n.desktopPathP2p,
+                            GatewayPath.relay => l10n.desktopPathRelay,
+                          }, style: theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary)),
                         ],
                       ),
                     ],
@@ -1099,4 +1099,17 @@ class _DeviceGlyph extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How long ago [time] was at [now], both in milliseconds. Used by the
+/// paired-device list; kept local now that the Hive UI is gone.
+String _lastSeenAgo(L10n l10n, int time, int now) {
+  final seconds = (now - time) ~/ 1000;
+  return switch (seconds) {
+    < 8 => l10n.hiveJustNow,
+    < 60 => l10n.hiveSecondsAgo(seconds),
+    < 3600 => l10n.hiveMinutesAgo(seconds ~/ 60),
+    < 86400 => l10n.hiveHoursAgo(seconds ~/ 3600),
+    _ => l10n.hiveDaysAgo(seconds ~/ 86400),
+  };
 }

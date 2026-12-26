@@ -16,7 +16,6 @@ import '../../notify/chat_alerts.dart' show AlertKind, approvalText, questionTex
 import '../../plugins/native/native_model.dart';
 import '../../plugins/native/native_state.dart';
 import '../../plugins/native/native_surface.dart';
-import '../../speech/read_aloud.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_settings_state.dart' show agentChatControlsProvider, agentChatDefaultsProvider;
 import '../../state/engine_settings_state.dart' show FieldRef, engineSettingsProvider;
@@ -44,9 +43,6 @@ import '../common/expandable_toolbar.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
 import '../common/status_dot.dart';
-import '../hive/second_look_sheet.dart';
-import '../pets/pet_perch.dart';
-import '../pets/pet_stage.dart';
 import '../plugins/native/composer_capsules.dart';
 import '../plugins/native/composer_strip.dart';
 import '../plugins/native/native_before_send_guard.dart';
@@ -387,8 +383,6 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     if (key == _draftKey) return;
     _draftScope = Object();
     _mentions.dismiss();
-    // Nothing of the last conversation is read aloud any more.
-    ref.read(readAloudProvider.notifier).stop();
     _saveDraft();
     if (_voice.active) unawaited(_voice.cancel());
     _draftKey = key;
@@ -494,8 +488,6 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     setState(() => _drafts = const []);
     _saveDraft();
     ref.read(composerQuoteProvider.notifier).clear(quoteKey);
-    // A new message: the reply being read aloud is old news.
-    ref.read(readAloudProvider.notifier).stop();
     _openingNew = view.conversationKey == null;
     final bool ok;
     try {
@@ -758,12 +750,6 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
 
   void _toast(String message) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  /// 「引用」 on a message: the passage above the composer.
-  Future<void> _secondLook(String backend) async {
-    final ask = await showSecondLookSheet(context, self: backend);
-    if (ask != null) await ref.read(agentChatProvider.notifier).send(ask);
   }
 
   void _quote(String passage) {
@@ -1104,9 +1090,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       body: NativeComposerScope(
         host: _nativeHost,
         ref: ref,
-        child: PetStage(
-          aside: typing,
-          child: ChatChrome(
+        child: ChatChrome(
             edges: _edges,
             veiled: !empty,
             aside: typing,
@@ -1148,9 +1132,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                             onDismissQuestion: controller.dismissQuestion,
                             onOpenSubagent: _openLane,
                             onQuote: _quote,
-                            onSecondLook: ref.watch(secondLookProvider(view.backendId)).isEmpty
-                                ? null
-                                : () => unawaited(_secondLook(view.backendId)),
+                            onSecondLook: null,
                             onOpenTurn: _openProgress,
                             toTop: _toTop,
                             // Under the header and the composer, as DSH's list.
@@ -1224,9 +1206,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
             composer: [
               // Banners are capsules too: the pet stands on the topmost one
               // (an empty slot is 0 high).
-              PetPerch(
-                kind: PerchKind.banner,
-                child: SmoothSize(
+              SmoothSize(
                   duration: AppMotion.of(context, AppMotion.standard),
                   curve: AppMotion.std,
                   alignment: Alignment.bottomCenter,
@@ -1243,7 +1223,6 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                           ),
                         ),
                 ),
-              ),
               // Always show the compact permission entry above the composer when idle
               // (calm on default, highlighted with quick-reset on bypass).
               SmoothSize(
@@ -1255,10 +1234,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: PetPerch(
-                            kind: PerchKind.banner,
-                            child: AgentModeCapsule(view: modes),
-                          ),
+                          child: AgentModeCapsule(view: modes),
                         ),
                       )
                     : const SizedBox(width: double.infinity),
@@ -1299,9 +1275,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                   ),
                 ),
               ),
-              PetCover(
-                active: toolbarOpen,
-                child: ExpandableToolbar(
+              ExpandableToolbar(
                   expanded: toolbarOpen,
                   expandUpward: true,
                   gap: 8,
@@ -1385,10 +1359,8 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                     ),
                   ),
                 ),
-              ),
             ],
           ),
-        ),
       ),
     );
 
@@ -1607,10 +1579,7 @@ class _AgentComposerStripSlotState extends ConsumerState<_AgentComposerStripSlot
       final opens = plugin?.panels.any((p) => p.id == last.strip.panel) ?? false;
       strip = Padding(
         padding: const EdgeInsets.only(bottom: StripMetrics.below),
-        child: PetPerch(
-          kind: PerchKind.plugin,
-          active: widget.visible && shown != null,
-          child: AnimatedSwitcher(
+        child: AnimatedSwitcher(
             duration: AppMotion.of(context, AppMotion.standard),
             child: ComposerStrip(
               key: ValueKey('${last.strip.package}#${last.strip.id}'),
@@ -1623,7 +1592,6 @@ class _AgentComposerStripSlotState extends ConsumerState<_AgentComposerStripSlot
               onTap: opens || last.strip.tappable ? () => _tap(last.strip) : null,
             ),
           ),
-        ),
       );
     }
     return RiseReveal(
@@ -1679,11 +1647,7 @@ class _AgentComposerCapsuleBarState extends ConsumerState<_AgentComposerCapsuleB
       open: open,
       child: _last.isEmpty
           ? const SizedBox(width: double.infinity)
-          : PetPerch(
-              kind: PerchKind.plugin,
-              active: open,
-              child: ComposerCapsuleRow(items: _last),
-            ),
+          : ComposerCapsuleRow(items: _last),
     );
   }
 }

@@ -3,7 +3,5 @@
   "desktopWindowTrayOpen": "Открыть",
   "desktopWindowTrayPair": "Сопрячь телефон",
   "desktopWindowTrayQuit": "Выйти",
-  "desktopWindowTraySoftwareRender": "Перезапустить с программным рендерингом",
-  "desktopWindowTrayTip": "DSH Go",
-  "desktopWindowTrayCheckUpdate": "Проверить обновления"
+  "desktopWindowTraySoftwareRender": "Перезапустить с программным рендерингом"
 }

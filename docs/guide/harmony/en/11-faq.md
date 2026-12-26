@@ -80,23 +80,18 @@ On HarmonyOS's local engine, these commands rely on the Linux environment (see [
 
 When connected to a remote host, these commands run on that host regardless of this switch.
 
-## The pet is gone
-
-- Not in chats: if set to **None**, pick a pet again; if hidden for an hour, tap **Show now**.
-- Not outside the app: HarmonyOS does not support floating pets outside the app; pets stay inside the app.
-
-See [Pets](06-pets.md).
-
 ## A plugin is installed but doesn't show up
 
 Ensure the plugin is enabled and restart the engine if prompted. Native UI requires the dsh-go bridge (built into the local engine, usually absent on remote hosts, and not shown over DSH Remote); also check whether a display slot was turned off in the plugin's details. Panels without native UI appear under Plugins in All features; see [Plugins](08-plugins.md).
 
 ## What the app sends
 
-<!-- nav: commonSettings,hubPrivacy,usageStatsTitle -->
-`Settings › Privacy and sharing › Send anonymous usage stats` · [Open](dshgo://open/usage-stats)
+<!-- nav: commonSettings,hubPrivacy -->
+`Settings › Privacy and sharing` · [Open](dshgo://open/privacy)
 
-Usage statistics aren't sent on HarmonyOS for now. The switch stays off and locked, and neither the welcome screen nor upgrade notices offer it.
+The app itself does not upload analytics, chats or usage data. The official DSH session log upload switch under Privacy and sharing comes from the current host's official plugin: when it is on, DSH uploads session logs according to that plugin's rules. It is on by default and can be turned off at any time.
+
+Apart from the official DSH session log upload setting above, all other data stays entirely local. Selected configuration is used for sharing only when you actively create a share link, QR code or file.
 
 ## The guide doesn't match what I see
 

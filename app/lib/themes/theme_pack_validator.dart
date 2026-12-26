@@ -5,9 +5,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../pets/pet_name_alias.dart';
-import '../pets/pet_pack_validator.dart';
-import '../workshop/workshop_models.dart' show workshopLicenses;
+import 'archive/pet_archive.dart';
+import 'archive/pet_json.dart' show decodePetJson;
+import 'archive/pet_name_alias.dart';
+import 'archive/validation.dart';
+import 'theme_licenses.dart';
 import 'theme_pack.dart';
 
 const themeJsonCap = 128 * 1024;
@@ -184,7 +186,7 @@ class ThemePackValidator {
 
     if (market) {
       _need(
-        pack.author != null && pack.license != null && workshopLicenses.contains(pack.license) && pack.source != null,
+        pack.author != null && pack.license != null && themePackLicenses.contains(pack.license) && pack.source != null,
         'theme-metadata',
       );
     }

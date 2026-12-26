@@ -420,18 +420,6 @@ abstract final class AppIcons {
   /// 「问 AI」: a question about the app for the agent (ui/common/ask_ai.dart).
   static const askAi = DshGlyphs.sparkle;
 
-  /// 「给 dsh-go 点个 star」: the project on GitHub (ui/star/).
-  static const starProject = DshGlyphs.star;
-
-  /// 鲸屿: the little cabin a stargazer owns (ui/whale_island/).
-  static const whaleIsland = DshGlyphs.house;
-
-  /// 伙伴小屋's 门廊: neighbors, their companions' visits, her outfit card (ui/companion/social/).
-  static const porch = DshGlyphs.doorOpen;
-  static const porchActive = DshGlyphs.doorOpenFill;
-
-  /// 门廊: the postcards neighbors' companions left.
-  static const postcards = DshGlyphs.envelopeOpen;
   static const important = DshGlyphs.sealWarning;
   static const theme = DshGlyphs.palette;
   static const textSize = DshGlyphs.textAa;
@@ -443,11 +431,8 @@ abstract final class AppIcons {
   static const shareConfig = DshGlyphs.export;
   static const chart = DshGlyphs.chartBar;
 
-  /// 设置 › 宠物.
+  /// A plugin's generic smiling-face icon.
   static const pet = DshGlyphs.smiley;
-
-  /// 精简模式's 伙伴小屋 (the mode keeps [pet]).
-  static const companionRoom = DshGlyphs.heart;
 
   /// 精简模式: what is put away, swept aside.
   static const slimMode = DshGlyphs.broom;
@@ -531,11 +516,9 @@ abstract final class AppIcons {
   static const presetCordis = DshGlyphs.magicWand;
   static const presetPtc = DshGlyphs.cards;
 
-  // ── 论坛与社区 ──────────────────────────────────────────────
+  // ── People, messages and topics ────────────────────────────
   static const forum = DshGlyphs.chats;
   static const community = DshGlyphs.usersFour;
-  static const newTopic = DshGlyphs.chatTeardropText;
-  static const moved = DshGlyphs.folderArrowRight;
   static const invite = DshGlyphs.userPlus;
   static const reminder = DshGlyphs.alarm;
   static const reaction = DshGlyphs.smiley;

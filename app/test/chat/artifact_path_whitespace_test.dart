@@ -96,7 +96,7 @@ void main() {
     expect(await materialized.readAsString(), 'requested trailing-space file');
     expect(requests, ['/root/report.pdf ']);
     expect(await ordinary.readAsString(), 'ordinary sibling');
-  });
+  }, skip: Platform.isWindows ? 'Win32 paths strip trailing spaces; distinct siblings are POSIX-only' : false);
 
   testWidgets('the real Markdown image reader receives the decoded trailing space', (tester) async {
     final reader = _ImageReader();

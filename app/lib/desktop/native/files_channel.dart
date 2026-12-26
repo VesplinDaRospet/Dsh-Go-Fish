@@ -2,6 +2,7 @@
 // its output scan and its PDF renderer have no desktop version.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
@@ -133,7 +134,7 @@ DesktopOpenCommand desktopOpenCommand(String path, {String? operatingSystem, boo
 }
 
 @visibleForTesting
-Directory? resolveDesktopDownloadsFolder({
+Directory? resolveDesktopDownloadsRoot({
   required Directory? downloadsDir,
   Map<String, String>? environment,
   String? operatingSystem,
@@ -152,7 +153,25 @@ Directory? resolveDesktopDownloadsFolder({
     base = Directory('$trimmedHome${sep}Downloads');
   }
   final trimmedBase = base.path.replaceFirst(RegExp(r'[\\/]+$'), '');
-  return Directory('$trimmedBase${sep}DSH-Go');
+  return Directory(trimmedBase);
+}
+
+@visibleForTesting
+Directory? resolveDesktopDownloadsFolder({
+  required Directory? downloadsDir,
+  Map<String, String>? environment,
+  String? operatingSystem,
+  String? pathSeparator,
+}) {
+  final root = resolveDesktopDownloadsRoot(
+    downloadsDir: downloadsDir,
+    environment: environment,
+    operatingSystem: operatingSystem,
+    pathSeparator: pathSeparator,
+  );
+  if (root == null) return null;
+  final sep = pathSeparator ?? Platform.pathSeparator;
+  return Directory('${root.path}${sep}DSH-Go');
 }
 
 Future<Object?> handleFilesChannel(String method, Object? arguments) async {
@@ -204,7 +223,39 @@ Future<Object?> handleFilesChannel(String method, Object? arguments) async {
   return DesktopChannels.notAvailable;
 }
 
-Future<String> saveDownload(File source, Directory folder, String name) async {
+/// `dsh/media` on desktop: pictures from the conversation are saved straight into the
+/// user's current Downloads folder (including a redirected Windows known folder).
+/// The phone's gallery, its video import and its settings page have no desktop version.
+Future<Object?> handleMediaChannel(String method, Object? arguments) async {
+  if (method != 'saveImage') return DesktopChannels.notAvailable;
+  final args = arguments is Map ? arguments : const {};
+  final bytes = args['bytes'];
+  final rawName = args['name'];
+  final name = rawName is String ? rawName.split(RegExp(r'[\\/]')).last.trim() : '';
+  if (bytes is! Uint8List || bytes.isEmpty || name.isEmpty || name == '.' || name == '..') {
+    throw PlatformException(code: 'invalid', message: 'A non-empty picture and file name are required');
+  }
+  try {
+    final os = debugFilesOperatingSystem ?? Platform.operatingSystem;
+    final downloads = await (debugDownloadsDirectory ?? getDownloadsDirectory)();
+    final folder = resolveDesktopDownloadsRoot(
+      downloadsDir: downloads,
+      environment: debugFilesEnvironment,
+      operatingSystem: os,
+    );
+    if (folder == null) {
+      throw PlatformException(code: 'downloads_unavailable', message: 'Downloads directory is unavailable');
+    }
+    await folder.create(recursive: true);
+    return await saveDownloadBytes(bytes, folder, name);
+  } on PlatformException {
+    rethrow;
+  } on FileSystemException catch (error) {
+    throw PlatformException(code: 'failed', message: error.message);
+  }
+}
+
+Future<File> _createDownloadFile(Directory folder, String name) async {
   final dot = name.lastIndexOf('.');
   final stem = dot > 0 ? name.substring(0, dot) : name;
   final extension = name.substring(stem.length);
@@ -213,14 +264,35 @@ Future<String> saveDownload(File source, Directory folder, String name) async {
     final target = File('${folder.path}${Platform.pathSeparator}$candidate');
     try {
       await target.create(exclusive: true);
+      return target;
     } on PathExistsException {
       continue;
     }
+  }
+}
+
+Future<String> saveDownload(File source, Directory folder, String name) async {
+  final target = await _createDownloadFile(folder, name);
+  try {
+    return (await source.copy(target.path)).path;
+  } on FileSystemException {
+    await target.delete();
+    rethrow;
+  }
+}
+
+/// Writes picture bytes to the next free file name without ever replacing an existing download.
+Future<String> saveDownloadBytes(Uint8List bytes, Directory folder, String name) async {
+  final target = await _createDownloadFile(folder, name);
+  try {
+    await target.writeAsBytes(bytes, flush: true);
+    return target.path;
+  } on FileSystemException {
     try {
-      return (await source.copy(target.path)).path;
-    } on FileSystemException {
       await target.delete();
-      rethrow;
+    } on FileSystemException {
+      // Keep the original write error.
     }
+    rethrow;
   }
 }

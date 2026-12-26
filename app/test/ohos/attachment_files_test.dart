@@ -1,3 +1,8 @@
+// OHOS MethodChannel file broker contract. Windows does not install this
+// bridge and routes attachments through its own desktop picker.
+@TestOn('!windows')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

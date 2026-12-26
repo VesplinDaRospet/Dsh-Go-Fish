@@ -166,11 +166,12 @@ const _desktopHiddenPages = <SettingsPageId>{
   SettingsPageId.systemActions,
   SettingsPageId.linuxEnvironment,
   SettingsPageId.notifications,
-  SettingsPageId.voice,
-  SettingsPageId.voiceReading,
   SettingsPageId.background,
   SettingsPageId.systemAccess,
   SettingsPageId.engine,
+  // The diagnostics page reads LocalRuntimeState, which desktop does not own;
+  // on Windows it showed only an unsupported, disconnected shell.
+  SettingsPageId.diagnostics,
 };
 
 bool _hiddenOnDesktop(SettingSpot spot) {
@@ -181,12 +182,7 @@ bool _hiddenOnDesktop(SettingSpot spot) {
       spot.id == Spots.webPhoneLayout.id ||
       spot.id == Spots.feelHaptics.id ||
       spot.id == Spots.feelStreamHaptics.id ||
-      spot.id == Spots.quickPanel.id ||
-      spot.id == Spots.petOutsideApp.id ||
-      spot.id == Spots.petDisplayWhen.id ||
-      spot.id == Spots.petOverlayFade.id ||
-      spot.id == Spots.petOverlayShows.id ||
-      spot.id == Spots.petOverlayFraming.id;
+      spot.id == Spots.quickPanel.id;
 }
 
 /// Resolved, normalized words for one catalog and platform. The page keeps
@@ -232,9 +228,7 @@ class SettingsSearchIndex {
         _features.add((
           item: item,
           section: section,
-          langs: [
-            for (final l in catalogs) _Words(item.titleIn(l), const [], section.titleIn(l)),
-          ],
+          langs: [for (final l in catalogs) _Words(item.titleIn(l), const [], section.titleIn(l))],
         ));
       }
     }

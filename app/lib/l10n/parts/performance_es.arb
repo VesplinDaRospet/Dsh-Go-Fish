@@ -6,7 +6,7 @@
   "performanceAutoHint": "Ajusta los efectos según este dispositivo",
   "performanceFullHint": "Mantiene el desenfoque y las animaciones",
   "performanceLightHint": "Reduce efectos continuos y uso de recursos",
-  "performanceChoiceHint": "Tus ajustes manuales de mascota y motor tienen prioridad",
+  "performanceChoiceHint": "Tus ajustes manuales del motor tienen prioridad",
   "performanceCooling": "Reduciendo efectos hasta que el dispositivo se enfríe",
   "performanceEffects": "Efectos de interfaz",
   "performanceBlur": "Desenfoque de cristal",

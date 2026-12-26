@@ -21,7 +21,6 @@ import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart';
 
-import '../companion/companion_signals.dart';
 import '../diagnostics/secret_mask.dart';
 import '../feel/feel.dart';
 import '../l10n/host_text.dart';
@@ -1176,13 +1175,12 @@ String companionHostKey(HostRef host) => '${host.kind.name}:${host.id}';
 /// A metadata-only projection sealed by the actual tracker. Capture the gate
 /// ingress when installing a listener; do not mint an ingress in an old callback.
 final class CompanionAlertDelivery {
-  CompanionAlertDelivery._(this.signal, this.provenance, this.client, this.connection, this._attached, this._pending);
+  CompanionAlertDelivery._(this.signal, this.provenance, this.client, this.connection, this._attached, bool Function()? pending);
   final CompanionSignalV1 signal;
   final MuxEventProvenance provenance;
   final DshClient client;
   final Object connection;
   final bool Function() _attached;
-  final bool Function()? _pending;
   bool get current {
     if (!provenance.current || !identical(client.mux, provenance.mux)) return false;
     bool attached;
@@ -1194,14 +1192,4 @@ final class CompanionAlertDelivery {
     return attached && provenance.current && identical(client.mux, provenance.mux);
   }
 
-  CompanionSignalAdmission receive(CompanionSignalGate gate, CompanionSignalIngress ingress) {
-    if (!identical(ingress.source.client, client) ||
-        !identical(ingress.source.connection, connection) ||
-        !identical(ingress.source.generation, provenance.generation) ||
-        !current ||
-        !gate.ingressCurrent(ingress)) {
-      return CompanionSignalAdmission.stale;
-    }
-    return gate.receive(ingress, signal, provenance: provenance, stillPending: _pending, receiptCurrent: () => current);
-  }
 }

@@ -5,12 +5,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { request as httpRequest } from 'node:http';
+import { TextDecoder } from 'node:util';
 import { homedir } from 'node:os';
-import { agentFailure, agentString, createAgentCommands, runAgentCommand } from '../agents/commands.js';
-import { AgentError } from '../agents/hub.js';
-import { readAgentImage } from '../agents/image-bytes.js';
-import { takeFrames, watchFrames } from '../agents/link.js';
-import { watchAgent } from '../agents/watch.js';
 import { NoiseSession } from '../gateway/noise.js';
 import { RtcChunkCodec } from '../gateway/p2p.js';
 import { defaultStunIceServers, hasRtcFactory, mergeIceServers, resolveRtcFactory } from '../gateway/rtc.js';
@@ -22,6 +18,7 @@ import {
   ProtocolError, remoteClientVersion, toBase64Url, uuidV7,
 } from './protocol.js';
 import { controlSocketUrl, RemoteApiError } from './server-api.js';
+import { RemoteTransferError, RemoteTransferStore } from './transfer.js';
 
 const REMOTE_DATA_CHANNEL_LABEL = 'dsh';
 const MAX_STREAMS_PER_CONN = 32;
@@ -31,6 +28,29 @@ const TERMINAL_HOST_CLOSE_CODES = new Set([
   'DEVICE_OWNERSHIP_REQUIRED', 'FORBIDDEN', 'PERMISSION_DENIED',
 ]);
 const ENDPOINT_SEGMENT_RE = /^[A-Za-z0-9_$.-]+$/;
+const DIRECT_ONLY_TRANSPORTS = new Set(['lan', 'p2p']);
+const RELAY_CANDIDATE_RE = /(?:^|\s)typ\s+relay(?:\s|$)/i;
+
+// Fish tank: DSH_GO_P2P=1 is direct-only for the Host's official Remote data plane.
+// The cloud control socket is still needed for authentication and signaling, but it
+// must never carry user data for this profile. TURN is not offered or configured,
+// and neither a remote relay candidate nor a client's Relay selection is accepted.
+// DSH_GO_ALLOW_RELAY=1 is an explicit, temporary escape hatch for diagnostics.
+export function isDirectOnlyRemote(env) {
+  return env?.DSH_GO_P2P === '1' && env?.DSH_GO_ALLOW_RELAY !== '1';
+}
+
+export function isRelayCandidate(candidate) {
+  return RELAY_CANDIDATE_RE.test(String(candidate ?? ''));
+}
+
+export function withoutRelayCandidates(sdp) {
+  if (typeof sdp !== 'string') return sdp;
+  return sdp.split(/\r?\n/).filter(line => {
+    const trimmed = line.trimStart();
+    return !trimmed.startsWith('a=candidate:') || !isRelayCandidate(trimmed);
+  }).join('\n');
+}
 
 function isValidRemoteEndpoint(endpoint) {
   if (typeof endpoint !== 'string' || !endpoint) return false;
@@ -140,14 +160,98 @@ function postLocalDsh(port, cookie, endpoint, payload, timeoutMs = 60_000) {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        resolve({ status: res.statusCode ?? 500, text });
+        let text;
+        let binary = false;
+        try {
+          const body = Buffer.concat(chunks);
+          const contentType = String(res.headers['content-type'] ?? '');
+          const envelope = /^multipart\/form-data\b/i.test(contentType)
+            ? decodeLocalDshBinaryResponse(contentType, body)
+            : null;
+          binary = Boolean(envelope);
+          text = envelope ? JSON.stringify(envelope) : body.toString('utf8');
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        resolve({ status: res.statusCode ?? 500, text, binary });
       });
     });
     req.on('timeout', () => { req.destroy(new Error('DSH RPC timed out')); });
     req.on('error', reject);
     req.end(body);
   });
+}
+
+// `dsh web` answers a result carrying raw bytes (workspaceFiles/readBytes, office
+// previews) as multipart: a JSON envelope with null at each byte attachment,
+// plus the bytes in named parts. The tunnel is JSON framed, so restore each
+// attachment as a base64 string, which is what its clients already expect.
+function localDshMultipartFields(contentType, body) {
+  const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+  const boundary = (match?.[1] ?? match?.[2] ?? '').trim();
+  if (!boundary) throw new Error('Local DSH binary response has no multipart boundary');
+  const delimiter = Buffer.from(`--${boundary}`, 'latin1');
+  const separator = Buffer.concat([Buffer.from('\r\n'), delimiter]);
+  const fields = new Map();
+  let at = body.indexOf(delimiter);
+  if (at < 0) throw new Error('Local DSH binary response is missing its multipart boundary');
+  for (;;) {
+    let start = at + delimiter.length;
+    if (body[start] === 0x2d && body[start + 1] === 0x2d) break;
+    if (body[start] === 0x0d && body[start + 1] === 0x0a) start += 2;
+    else if (body[start] === 0x0a) start += 1;
+    const headerEnd = body.indexOf('\r\n\r\n', start, 'latin1');
+    if (headerEnd < 0) throw new Error('Local DSH binary response part has no headers');
+    const headers = body.subarray(start, headerEnd).toString('latin1');
+    const name = /name="([^"]*)"/i.exec(headers)?.[1];
+    if (name == null) throw new Error('Local DSH binary response part has no name');
+    if (fields.has(name)) throw new Error(`Local DSH binary response part ${name} appears twice`);
+    const contentStart = headerEnd + 4;
+    const next = body.indexOf(separator, contentStart);
+    if (next < 0) throw new Error(`Local DSH binary response part ${name} has no end`);
+    fields.set(name, body.subarray(contentStart, next));
+    at = next + 2;
+  }
+  return fields;
+}
+
+export function decodeLocalDshBinaryResponse(contentType, body) {
+  const fields = localDshMultipartFields(contentType, Buffer.from(body));
+  const metadata = fields.get('metadata');
+  fields.delete('metadata');
+  if (!metadata) throw new Error('Local DSH binary response has no metadata');
+  const envelope = JSON.parse(metadata.toString('utf8'));
+  const result = envelope?.result;
+  const attachments = envelope?.attachments;
+  if (!result || result.ok !== true || !Array.isArray(attachments) || attachments.length === 0) {
+    throw new Error('Local DSH binary response has an invalid envelope');
+  }
+  const root = { value: result.value };
+  for (const attachment of attachments) {
+    const { path, part, codec } = attachment ?? {};
+    if (codec !== 'bytes' || typeof part !== 'string' || !Array.isArray(path)) {
+      throw new Error('Local DSH binary response has an invalid attachment');
+    }
+    const bytes = fields.get(part);
+    fields.delete(part);
+    if (!bytes) throw new Error(`Local DSH binary response is missing part ${part}`);
+    let parent = root;
+    let key = 'value';
+    for (const segment of path) {
+      const value = parent?.[key];
+      const present = Array.isArray(value)
+        ? Number.isInteger(segment) && segment >= 0 && segment < value.length
+        : value !== null && typeof value === 'object' && typeof segment === 'string' && Object.hasOwn(value, segment);
+      if (!present) throw new Error('Local DSH binary response has an invalid attachment path');
+      parent = value;
+      key = segment;
+    }
+    if (parent[key] !== null) throw new Error('Local DSH binary response attachment placeholder is not null');
+    parent[key] = bytes.toString('base64');
+  }
+  if (fields.size !== 0) throw new Error('Local DSH binary response has unclaimed parts');
+  return { ...envelope, result: { ...result, value: root.value } };
 }
 
 export class HostTunnel extends EventEmitter {
@@ -161,6 +265,7 @@ export class HostTunnel extends EventEmitter {
   #version;
   #rtcFactory;
   #env;
+  #directOnly;
   #logger;
   #backoff;
   #ws;
@@ -198,6 +303,7 @@ export class HostTunnel extends EventEmitter {
     this.#version = remoteClientVersion(version);
     this.#rtcFactory = rtcFactory;
     this.#env = env;
+    this.#directOnly = isDirectOnlyRemote(env);
     this.#logger = logger;
     this.#helloTimeoutMs = helloTimeoutMs;
     this.#backoff = { min: 500, max: 30_000, ...backoff };
@@ -271,7 +377,9 @@ export class HostTunnel extends EventEmitter {
     const offered = [
       'transport.relay',
       'transport.relay.attach',
-      ...(this.#webrtcAvailable() ? ['transport.lan', 'transport.p2p', 'transport.turn'] : []),
+      ...(this.#webrtcAvailable()
+        ? (this.#directOnly ? ['transport.lan', 'transport.p2p'] : ['transport.lan', 'transport.p2p', 'transport.turn'])
+        : []),
     ];
 
     let gatewayUrl = this.#api.serverUrl;
@@ -372,6 +480,7 @@ export class HostTunnel extends EventEmitter {
         this.#heartbeatMs = frame.payload.heartbeatIntervalMs;
         this.#webrtcEnabled = frame.payload.webrtcEnabled !== false
           && this.#negotiated.some(c => c === 'transport.lan' || c === 'transport.p2p' || c === 'transport.turn');
+        this.#logger?.debug?.(`remote tunnel ready: directOnly=${this.#directOnly} webrtc=${this.#webrtcEnabled} negotiated=${this.#negotiated.filter(c => c.startsWith('transport.')).join(',')}`);
         acked = true;
         clearTimeout(this.#helloTimer);
         this.#helloTimer = undefined;
@@ -512,6 +621,10 @@ export class HostTunnel extends EventEmitter {
 
   async #handleIncoming(p) {
     const { connectionId, clientDeviceId, clientIdentityKey } = p;
+    const preferred = Array.isArray(p.preferredTransports)
+      ? p.preferredTransports.filter(t => typeof t === 'string').slice(0, 8).join(',')
+      : '';
+    this.#logger?.debug?.(`remote incoming: connection=${connectionId} preferred=${preferred || '(none)'} directOnly=${this.#directOnly}`);
     if (p.authorization !== 'account' || !IDENTITY_KEY_RE.test(clientIdentityKey)) {
       this.#sendControl('connect.rejected', { connectionId, code: 'CONNECTION_REJECTED', message: 'Invalid client.' });
       return;
@@ -536,6 +649,10 @@ export class HostTunnel extends EventEmitter {
         });
         return;
       }
+      const label = String(desc.name ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 40);
+      const platform = String(desc.platform ?? '').replace(/[^A-Za-z0-9._+-]/g, '').slice(0, 32);
+      const clientVersion = String(desc.clientVersion ?? '').replace(/[^A-Za-z0-9._+-]/g, '').slice(0, 32);
+      this.#logger?.debug?.(`remote client verified: connection=${connectionId} device=…${clientDeviceId.slice(-8)} name=${label || '(none)'} platform=${platform || '(none)'} version=${clientVersion || '(none)'}`);
     } catch (err) {
       if (err instanceof RemoteApiError && (err.code === 'DEVICE_NOT_FOUND' || err.code === 'MEMBERSHIP_REQUIRED' || err.code === 'FORBIDDEN')) {
         this.#sendControl('connect.rejected', { connectionId, code: err.code, message: err.message });
@@ -547,6 +664,15 @@ export class HostTunnel extends EventEmitter {
     }
 
     if (this.#stopped || !this.#ws) return;
+    if (this.#directOnly && Array.isArray(p.preferredTransports)
+        && !p.preferredTransports.some(t => t === 'lan' || t === 'p2p')) {
+      this.#sendControl('connect.rejected', {
+        connectionId,
+        code: 'TRANSPORT_NOT_ALLOWED',
+        message: 'This Host accepts only direct LAN or P2P connections; Relay and TURN are disabled.',
+      });
+      return;
+    }
     this.#closeConnection(connectionId, 'replaced');
 
     const noise = new NoiseSession({
@@ -584,6 +710,7 @@ export class HostTunnel extends EventEmitter {
       secureReady: false,
       sendChain: Promise.resolve(),
       streams: new Map(), // streamId -> { abort, close? }
+      transfers: new RemoteTransferStore(), // connection-scoped chunked unary calls
       hiveReplies: new Map(), // nodeId -> fn(frame) for hiveOnly links
       dshMux: null,
       abort: new AbortController(),
@@ -601,14 +728,21 @@ export class HostTunnel extends EventEmitter {
     const factory = await resolveRtcFactory({ rtcFactory: this.#rtcFactory, env: this.#env });
     if (!factory || conn.closed || conn.selected) return;
 
-    let turnServers = [];
-    try {
-      const token = await this.#getAccessToken(false);
-      turnServers = await this.#api.getTurnCredentials(token, conn.connectionId, { gateway: this.#gatewayUrl });
-    } catch { /* host/STUN candidates still work */ }
-    if (conn.closed || conn.selected) return;
-
-    const iceServers = mergeIceServers(turnServers, defaultStunIceServers(this.#env));
+    let iceServers;
+    if (this.#directOnly) {
+      // STUN only discovers a public address for a direct peer-to-peer candidate.
+      // It does not carry session data. No TURN allocation is requested here.
+      iceServers = defaultStunIceServers(this.#env);
+    } else {
+      let turnServers = [];
+      try {
+        const token = await this.#getAccessToken(false);
+        turnServers = await this.#api.getTurnCredentials(token, conn.connectionId, { gateway: this.#gatewayUrl });
+      } catch { /* host/STUN candidates still work */ }
+      if (conn.closed || conn.selected) return;
+      iceServers = mergeIceServers(turnServers, defaultStunIceServers(this.#env));
+    }
+    this.#logger?.debug?.(`remote rtc offer: connection=${conn.connectionId} directOnly=${this.#directOnly} iceServers=${iceServers.length}`);
     let pc;
     try {
       pc = await factory({ iceServers });
@@ -636,6 +770,7 @@ export class HostTunnel extends EventEmitter {
       conn.rtcDc = dc;
       const onOpen = () => {
         if (conn.closed || conn.rtcDc !== dc) return;
+        this.#logger?.debug?.(`remote rtc dc open: connection=${conn.connectionId} selected=${conn.selected} viaRtc=${conn.viaRtc} pendingHandshake=${Boolean(conn.pendingHandshake)} earlyMessages=${conn.rtcEarlyMessages.length}`);
         try {
           this.#sendControl('transport.selected', {
             connectionId: conn.connectionId,
@@ -650,7 +785,8 @@ export class HostTunnel extends EventEmitter {
         if (!conn.viaRtc) { conn.rtcEarlyMessages.push(raw); return; }
         this.#handleRtcRaw(conn, raw);
       };
-      const onClose = () => {
+      const onClose = ev => {
+        this.#logger?.debug?.(`remote rtc dc closed: connection=${conn.connectionId} readyState=${String(dc.readyState)} event=${String(ev?.type ?? 'close')}`);
         if (conn.viaRtc) this.#closeConnection(conn.connectionId, 'peer-disconnected');
       };
       conn.rtcUnsubs.push(
@@ -678,6 +814,7 @@ export class HostTunnel extends EventEmitter {
         if (conn.closed || conn.selected) return;
         const payload = serializeCandidate(ev?.candidate ?? ev);
         if (!payload) return;
+        if (this.#directOnly && isRelayCandidate(payload.candidate)) return;
         if (conn.rtcAnswerSent) {
           try {
             this.#sendControl('signal.ice', {
@@ -697,11 +834,13 @@ export class HostTunnel extends EventEmitter {
         attachDc(dc);
       }),
       listenEvent(pc, 'connectionstatechange', () => {
+        this.#logger?.debug?.(`remote rtc pc state: connection=${conn.connectionId} state=${String(pc.connectionState)} ice=${String(pc.iceConnectionState)} viaRtc=${conn.viaRtc}`);
         if (conn.viaRtc && (pc.connectionState === 'failed' || pc.connectionState === 'closed')) {
           this.#closeConnection(conn.connectionId, 'peer-disconnected');
         }
       }),
       listenEvent(pc, 'iceconnectionstatechange', () => {
+        this.#logger?.debug?.(`remote rtc ice state: connection=${conn.connectionId} state=${String(pc.iceConnectionState)} viaRtc=${conn.viaRtc}`);
         if (conn.viaRtc && (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed')) {
           this.#closeConnection(conn.connectionId, 'peer-disconnected');
         }
@@ -709,7 +848,8 @@ export class HostTunnel extends EventEmitter {
     );
 
     try {
-      await pc.setRemoteDescription({ type: 'offer', sdp: p.sdp });
+      const offerSdp = this.#directOnly ? withoutRelayCandidates(p.sdp) : p.sdp;
+      await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
       if (conn.closed) return;
       conn.rtcRemoteSet = true;
       for (const cand of conn.rtcRemoteIce.splice(0)) {
@@ -722,11 +862,12 @@ export class HostTunnel extends EventEmitter {
       this.#sendControl('signal.answer', {
         connectionId: conn.connectionId,
         targetDeviceId: conn.clientDeviceId,
-        sdp: answer.sdp,
+        sdp: this.#directOnly ? withoutRelayCandidates(answer.sdp) : answer.sdp,
       });
       conn.rtcAnswerSent = true;
       flushLocalIce();
-    } catch {
+    } catch (err) {
+      this.#logger?.debug?.(`remote rtc offer failed: connection=${conn.connectionId} error=${String(err?.message ?? err)}`);
       this.#cleanupRtc(conn);
     }
   }
@@ -734,6 +875,9 @@ export class HostTunnel extends EventEmitter {
   #handleIce(p) {
     const conn = this.#connections.get(p.connectionId);
     if (!conn || conn.closed || !p.candidate?.candidate) return;
+    // Defense in depth for older clients: never accept a TURN data path even if
+    // the peer still gathers or sends a relay candidate.
+    if (this.#directOnly && isRelayCandidate(p.candidate.candidate)) return;
     const init = {
       candidate: p.candidate.candidate,
       ...(p.candidate.sdpMid != null ? { sdpMid: p.candidate.sdpMid } : {}),
@@ -750,7 +894,10 @@ export class HostTunnel extends EventEmitter {
     if (conn.closed) return;
     let ciphertext;
     try { ciphertext = conn.rtcIn.decode(raw); }
-    catch { return this.#closeConnection(conn.connectionId, 'peer-disconnected'); }
+    catch (err) {
+      this.#logger?.debug?.(`remote rtc decode failed: connection=${conn.connectionId} error=${String(err?.message ?? err)}`);
+      return this.#closeConnection(conn.connectionId, 'peer-disconnected');
+    }
     if (!ciphertext) return;
     this.#handleCiphertext(conn, ciphertext, null);
   }
@@ -770,6 +917,22 @@ export class HostTunnel extends EventEmitter {
     const conn = this.#connections.get(p.connectionId);
     if (!conn || conn.closed || conn.selected) return;
     conn.selectedTransport = p.transport;
+    this.#logger?.debug?.(`remote transport selected: connection=${conn.connectionId} transport=${String(p.transport)} directOnly=${this.#directOnly}`);
+    if (this.#directOnly && !DIRECT_ONLY_TRANSPORTS.has(p.transport)) {
+      try {
+        // This connection was already accepted: report a connection-scoped error,
+        // not another connect.rejected (which would tear down the Host's own tunnel).
+        this.#sendControl('error', {
+          connectionId: conn.connectionId,
+          targetDeviceId: conn.clientDeviceId,
+          code: 'TRANSPORT_NOT_ALLOWED',
+          message: 'This Host accepts only direct LAN or P2P connections; Relay and TURN are disabled.',
+          retryable: false,
+        });
+      } catch { /* control socket is already gone */ }
+      this.#closeConnection(conn.connectionId, 'transport-not-allowed');
+      return;
+    }
     if (p.transport === 'relay') {
       this.#cleanupRtc(conn);
       if (conn.assignment) {
@@ -887,6 +1050,7 @@ export class HostTunnel extends EventEmitter {
   #completeHandshake(conn, p) {
     if (conn.closed || conn.secureReady) return;
     try {
+      this.#logger?.debug?.(`remote secure handshake: connection=${conn.connectionId} step=${String(p.step)} selected=${conn.selected} viaRtc=${conn.viaRtc}`);
       if (p.step !== 1 || p.targetDeviceId !== this.#deviceId) {
         throw new ProtocolError('Unexpected handshake step.');
       }
@@ -897,13 +1061,15 @@ export class HostTunnel extends EventEmitter {
       }
       const reply = conn.noise.writeHandshake(Buffer.alloc(0));
       conn.secureReady = true;
+      this.#logger?.debug?.(`remote secure ready: connection=${conn.connectionId} viaRtc=${conn.viaRtc} selectedTransport=${String(conn.selectedTransport)}`);
       this.#sendControl('secure.handshake', {
         connectionId: conn.connectionId,
         targetDeviceId: conn.clientDeviceId,
         step: 2,
         data: toBase64Url(reply),
       });
-    } catch {
+    } catch (err) {
+      this.#logger?.debug?.(`remote secure handshake failed: connection=${conn.connectionId} error=${String(err?.message ?? err)}`);
       this.#closeConnection(conn.connectionId, 'peer-disconnected');
     }
   }
@@ -925,7 +1091,8 @@ export class HostTunnel extends EventEmitter {
       void this.#onRemoteMessage(conn, msg).catch(err => {
         this.#logger?.debug?.(`remote RPC error: ${err?.message ?? err}`);
       });
-    } catch {
+    } catch (err) {
+      this.#logger?.debug?.(`remote rpc decrypt/dispatch failed: connection=${conn.connectionId} error=${String(err?.message ?? err)}`);
       this.#closeConnection(conn.connectionId, 'peer-disconnected');
     }
   }
@@ -960,7 +1127,8 @@ export class HostTunnel extends EventEmitter {
         }
       }
     });
-    conn.sendChain = run.catch(() => {
+    conn.sendChain = run.catch(err => {
+      this.#logger?.debug?.(`remote rpc send failed: connection=${conn.connectionId} error=${String(err?.message ?? err)}`);
       this.#closeConnection(conn.connectionId, 'peer-disconnected');
     });
     return run;
@@ -976,11 +1144,11 @@ export class HostTunnel extends EventEmitter {
       requestId: msg.id,
       result,
     }));
-    const reject = (code, message, details) => this.#sendRemote(conn, createRemoteMessage('rpc.error', {
+    const reject = (code, message, details, retryable = false) => this.#sendRemote(conn, createRemoteMessage('rpc.error', {
       requestId: msg.id,
       code,
       message,
-      retryable: false,
+      retryable,
       ...(details ? { details } : {}),
     }));
 
@@ -994,6 +1162,11 @@ export class HostTunnel extends EventEmitter {
       await respond({
         capabilities: [
           'harness.remote.v3',
+          // The phone negotiates the 16 MiB secure-frame limit only when this is
+          // advertised; without it a large initial history snapshot is encoded
+          // against the 4 MiB default and tears down an otherwise healthy LAN/P2P link.
+          'remote.secure.16m.v1',
+          'harness.remote.transfer.v1',
           'agent.backends.v1',
           'dsh.go.agents.v1',
           ...(hasDsh ? [] : ['dshgo.agents-only.v1']),
@@ -1013,6 +1186,56 @@ export class HostTunnel extends EventEmitter {
         await respond({ maxMessageBytes: LARGE_SECURE_MESSAGE_BYTES });
       } else {
         await respond({ maxMessageBytes: MAX_SECURE_MESSAGE_BYTES });
+      }
+      return;
+    }
+
+    if (typeof method === 'string' && method.startsWith('harness.remote.transfer.')) {
+      try {
+        let result;
+        switch (method) {
+          case 'harness.remote.transfer.open':
+            result = conn.transfers.open(params?.transferId, params?.totalBytes, params?.totalChunks);
+            break;
+          case 'harness.remote.transfer.chunk':
+            result = conn.transfers.append(params?.transferId, params?.index, params?.data);
+            break;
+          case 'harness.remote.transfer.commit': {
+            const transferId = params?.transferId;
+            const bytes = conn.transfers.takeIncoming(transferId);
+            let request;
+            try {
+              request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+            } catch {
+              throw new RemoteTransferError('INVALID_MESSAGE', 'The request transfer does not contain valid JSON.');
+            }
+            const args = request?.payload?.args ?? {};
+            if (!request || typeof request !== 'object' || Array.isArray(request) || !isValidRemoteEndpoint(request.endpoint)
+                || args === null || typeof args !== 'object' || Array.isArray(args)) {
+              throw new RemoteTransferError('INVALID_MESSAGE', 'The request transfer does not contain a valid remote call.');
+            }
+            // The uploaded envelope is identical to a direct harness.remote.call.
+            // Only completion is chunked; the operation itself runs exactly once.
+            result = conn.transfers.encodeResponse(transferId, await this.#dispatchUnary(conn, request.endpoint, args));
+            break;
+          }
+          case 'harness.remote.transfer.read':
+            result = conn.transfers.read(params?.transferId, params?.index);
+            break;
+          case 'harness.remote.transfer.close':
+            result = conn.transfers.close(params?.transferId);
+            break;
+          default:
+            throw new RemoteTransferError('METHOD_NOT_FOUND', `Unknown method ${String(method)}.`);
+        }
+        await respond(result);
+      } catch (error) {
+        if (error instanceof RemoteTransferError) {
+          await reject(error.code, error.message, undefined, error.retryable);
+        } else {
+          this.#logger?.debug?.(`remote transfer error: ${error?.message ?? error}`);
+          await reject('INTERNAL_ERROR', 'The remote transfer failed.');
+        }
       }
       return;
     }
@@ -1066,6 +1289,10 @@ export class HostTunnel extends EventEmitter {
 
   async #dispatchUnary(conn, endpoint, args) {
     if (endpoint === 'agentBackends/call') {
+      // Fish shell: AgentHub/Hive are retired. Keep the legacy dependency lazy so a normal tunnel never loads them.
+      if (!this.#hub) return { ok: false, error: { code: 'UNSUPPORTED', message: 'Hive agent-backend calls are not available in the Fish shell.', details: {} } };
+      const { agentFailure, agentString, createAgentCommands, runAgentCommand } = await import('../agents/commands.js');
+      const { takeFrames } = await import('../agents/link.js');
       const request = args?.request ?? {};
       try {
         if (request?.op === 'frames') {
@@ -1094,11 +1321,14 @@ export class HostTunnel extends EventEmitter {
     }
 
     if (endpoint === 'agentBackends/image') {
+      if (!this.#hub) return { ok: false, error: { code: 'UNSUPPORTED', message: 'Hive agent-backend images are not available in the Fish shell.', details: {} } };
+      const { agentFailure, agentString } = await import('../agents/commands.js');
+      const { readAgentImage } = await import('../agents/image-bytes.js');
       const request = args?.request ?? {};
       try {
         const key = agentString(request?.key, 1024);
         const id = agentString(request?.id, 1024);
-        if (!key || !id) throw new AgentError('bad-request', 'key and image id are required');
+        if (!key || !id) throw Object.assign(new Error('key and image id are required'), { code: 'bad-request' });
         const { bytes } = await readAgentImage(this.#hub, key, id, conn.abort.signal);
         return { ok: true, value: { base64: Buffer.from(bytes).toString('base64') } };
       } catch (err) {
@@ -1141,6 +1371,7 @@ export class HostTunnel extends EventEmitter {
       }
     } catch (err) {
       this.#dshCookie = null;
+      this.#logger?.debug?.(`remote local proxy error: endpoint=${endpoint} error=${err?.message || 'Local DSH request failed'}`);
       return {
         ok: false,
         error: { code: 'DSH_PROXY_ERROR', message: err?.message || 'Local DSH request failed', details: {} },
@@ -1154,9 +1385,11 @@ export class HostTunnel extends EventEmitter {
     }
     try {
       const parsed = JSON.parse(res.text);
+      if (res.binary) this.#logger?.debug?.(`remote local proxy binary: endpoint=${endpoint} encodedChars=${res.text.length}`);
       if (parsed?.result && typeof parsed.result === 'object') return parsed.result;
       return { ok: true, value: parsed };
     } catch {
+      this.#logger?.debug?.(`remote local proxy invalid JSON: endpoint=${endpoint}`);
       return { ok: false, error: { code: 'INVALID_MESSAGE', message: 'Invalid JSON from local DSH', details: {} } };
     }
   }
@@ -1185,6 +1418,10 @@ export class HostTunnel extends EventEmitter {
     };
 
     if (endpoint === 'agentBackends/watch') {
+      if (!this.#hub) { entry.close(); await reject('UNSUPPORTED', 'Hive agent-backend watches are not available in the Fish shell.'); return; }
+      const { agentFailure, agentString } = await import('../agents/commands.js');
+      const { watchFrames } = await import('../agents/link.js');
+      const { watchAgent } = await import('../agents/watch.js');
       const request = args?.request ?? {};
       const node = agentString(request?.node, 64);
       const key = node ? undefined : agentString(request?.key, 1024);
@@ -1311,6 +1548,7 @@ export class HostTunnel extends EventEmitter {
   #closeConnection(connectionId, reason = 'peer-disconnected') {
     const conn = this.#connections.get(connectionId);
     if (!conn || conn.closed) return;
+    this.#logger?.debug?.(`remote connection closed: connection=${connectionId} transport=${String(conn.selectedTransport ?? 'none')} reason=${reason}`);
     conn.closed = true;
     this.#connections.delete(connectionId);
     conn.abort.abort();
@@ -1319,6 +1557,7 @@ export class HostTunnel extends EventEmitter {
       stream.close?.();
     }
     conn.streams.clear();
+    conn.transfers.clear();
     conn.hiveReplies.clear();
     this.#cleanupRtc(conn);
     safeCloseWs(conn.dataSocket, 1000);

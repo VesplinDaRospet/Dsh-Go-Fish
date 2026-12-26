@@ -4,7 +4,7 @@
 // further), the review, whether it can merge and 「在 GitHub 打开」.
 //
 // The row only shows once there is something to say: a pull request, or a way to
-// see one (sign in for a private repository, wait out GitHub's hourly limit). A
+// see one while GitHub's hourly anonymous limit is exhausted. A
 // workspace that is not a GitHub checkout, or a branch with no PR, adds nothing.
 
 import 'dart:async';
@@ -15,17 +15,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/account_state.dart' show accountBrowserProvider;
 import '../../state/pull_request/pull_request_state.dart';
-import '../../state/workshop_account_state.dart';
 import '../common/app_sheet.dart';
 import '../common/brief_notice.dart';
 import '../common/list_page_row.dart';
 import '../common/sheet_title_bar.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
-import '../workshop/workshop_sign_in.dart' show showGitHubSignInSheet;
 
 /// What the row says, or null when it should not show.
-String? pullRequestRowValue(L10n l10n, PullRequestLookup lookup, {required bool signedIn}) {
+String? pullRequestRowValue(L10n l10n, PullRequestLookup lookup) {
   if (lookup.pull case final pull?) {
     // The state is the row's glyph (pullStateGlyph).
     return [
@@ -36,7 +34,7 @@ String? pullRequestRowValue(L10n l10n, PullRequestLookup lookup, {required bool 
   }
   if (lookup.git == null) return null;
   return switch (lookup.failure) {
-    GitHubFailure.notFound => signedIn ? l10n.pullRequestNoAccessValue : l10n.pullRequestSignInValue,
+    GitHubFailure.notFound => l10n.pullRequestNoAccessValue,
     GitHubFailure.rateLimited => l10n.pullRequestRateLimitedValue,
     _ => null,
   };
@@ -123,8 +121,7 @@ class PullRequestRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final lookup = ref.watch(pullRequestProvider(sessionId));
-    final signedIn = ref.watch(pullRequestAccountProvider.select((s) => s.phase == WorkshopAccountPhase.signedIn));
-    final value = pullRequestRowValue(l10n, lookup, signedIn: signedIn);
+    final value = pullRequestRowValue(l10n, lookup);
     if (value == null) return const SizedBox.shrink();
     final standing = ciStanding(lookup.pull);
     return ListPageRow(
@@ -162,7 +159,7 @@ class PullRequestRow extends ConsumerWidget {
 Future<void> showPullRequestSheet(BuildContext context, String sessionId) =>
     showAppSheet<void>(context, isScrollControlled: true, builder: (_) => PullRequestSheet(sessionId: sessionId));
 
-/// The PR at length: its checks, review and merge state, and the GitHub account.
+/// The PR at length: its checks, review and merge state, with a link to GitHub.
 class PullRequestSheet extends ConsumerWidget {
   const PullRequestSheet({super.key, required this.sessionId});
 
@@ -173,32 +170,12 @@ class PullRequestSheet extends ConsumerWidget {
     showBriefNotice(context, context.l10n.pullRequestOpenFailed);
   }
 
-  Future<void> _signIn(BuildContext context) {
-    final l10n = context.l10n;
-    return showGitHubSignInSheet(
-      context,
-      account: pullRequestAccountProvider,
-      title: l10n.pullRequestSignInTitle,
-      lead: l10n.pullRequestSignInLead,
-    );
-  }
-
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    try {
-      await ref.read(pullRequestAccountProvider.notifier).signOut();
-    } on Object {
-      if (context.mounted) showBriefNotice(context, context.l10n.commonFailed);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final lookup = ref.watch(pullRequestProvider(sessionId));
-    final account = ref.watch(pullRequestAccountProvider);
-    final login = account.phase == WorkshopAccountPhase.signedIn ? account.login : null;
     final pull = lookup.pull;
     final git = lookup.git;
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -223,11 +200,7 @@ class PullRequestSheet extends ConsumerWidget {
         ),
         color: colors.warning,
       ),
-      GitHubFailure.notFound when git != null => note(
-        login == null
-            ? l10n.pullRequestSignInNeeded(git.bases.first.toString())
-            : l10n.pullRequestNoAccess(login, git.bases.first.toString()),
-      ),
+      GitHubFailure.notFound when git != null => note(l10n.pullRequestNoAccessValue),
       GitHubFailure.unavailable when pull != null => note(l10n.pullRequestStale, color: colors.warning),
       _ => null,
     };
@@ -309,8 +282,6 @@ class PullRequestSheet extends ConsumerWidget {
                         label: Text(l10n.pullRequestOpenOnGitHub),
                       ),
                     ),
-                  const SizedBox(height: 12),
-                  _account(context, ref, login, wantsSignIn: lookup.failure == GitHubFailure.notFound),
                 ],
               ),
             ),
@@ -366,39 +337,6 @@ class PullRequestSheet extends ConsumerWidget {
         ],
       ),
     ];
-  }
-
-  /// Who asks GitHub: the account and its way out, or the way in.
-  Widget _account(BuildContext context, WidgetRef ref, String? login, {required bool wantsSignIn}) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final text = login == null ? l10n.pullRequestAnonymous : l10n.pullRequestSignedIn(login);
-    final (String label, Future<void> Function() act) = switch ((login, wantsSignIn)) {
-      (null, _) => (l10n.pullRequestSignIn, () => _signIn(context)),
-      (_, true) => (
-        l10n.pullRequestSwitchAccount,
-        () async {
-          await _signOut(context, ref);
-          if (context.mounted) await _signIn(context);
-        },
-      ),
-      _ => (l10n.pullRequestSignOut, () => _signOut(context, ref)),
-    };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset - 8, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(text, style: theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary)),
-          ),
-          TextButton(
-            key: const ValueKey('pull-request-account'),
-            onPressed: () => unawaited(act()),
-            child: Text(label),
-          ),
-        ],
-      ),
-    );
   }
 }
 

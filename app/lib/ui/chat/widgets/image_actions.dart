@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../feel/feel.dart';
+import '../../../desktop/platform.dart' show isDesktop;
 import '../../../l10n/l10n.dart';
 import '../../../media/gallery.dart';
 import '../../common/brief_notice.dart';
@@ -38,8 +39,9 @@ Future<bool> saveImageToGallery(BuildContext context, ImageBytes load, {String? 
   final messenger = ScaffoldMessenger.maybeOf(context);
   final media = ProviderScope.containerOf(context, listen: false).read(mediaChannelProvider);
   String? failure;
+  String? savedAt;
   try {
-    await saveToGallery(media, await load(), name: name);
+    savedAt = await saveToGallery(media, await load(), name: name);
   } on GallerySaveException catch (e) {
     failure = e.code;
   } catch (_) {
@@ -47,7 +49,10 @@ Future<bool> saveImageToGallery(BuildContext context, ImageBytes load, {String? 
   }
   if (failure == null) {
     Feel.tap();
-    messenger?.showBriefNotice(l10n.chatImageSavedToPhotos);
+    final savedName = (savedAt ?? '').split(RegExp(r'[/\\]')).last;
+    messenger?.showBriefNotice(
+      isDesktop && savedName.isNotEmpty ? l10n.chatSavedToDownloadsPath(savedName) : l10n.chatImageSavedToPhotos,
+    );
     return true;
   }
   if (failure == 'cancelled') return false;

@@ -4,7 +4,7 @@
 
 ## iPhone / iOS
 
-<!-- nav: commonSettings,hubSettingsPhoneControl -->
+<!-- nav: commonSettings,phoneControlTitle -->
 `设置 › 手机操控` · [打开](dshgo://open/phone)
 
 iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 Android 无障碍、Shizuku、ADB 或不打扰后台屏。
@@ -26,7 +26,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 开启
 
-<!-- nav: commonSettings,hubSettingsPhoneControl -->
+<!-- nav: commonSettings,phoneControlTitle -->
 `设置 › 手机操控` · [打开](dshgo://open/phone)
 
 1. 打开页面顶部的开关。第一次会说明读取哪些内容、发给谁，点**同意并开启**。开关时，运行中的引擎会重启，正在生成的回复会中断。
@@ -38,7 +38,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 自动恢复无障碍
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,a11yRestoreTitle -->
+<!-- nav: commonSettings,phoneControlTitle,a11yRestoreTitle -->
 `设置 › 手机操控 › 自动恢复无障碍`
 
 展开 **更多设置**，打开这一项，阅读说明后点 **授权并开启**。已连接的 Shizuku、Sui、root 或自连 ADB 可以完成授权（页面会写明这次走哪条）；没有可用连接时，先按页面准备，或把页面的授权命令复制到电脑执行一次。只有手机操控开关开启、系统授予权限时才尝试恢复。
@@ -51,7 +51,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## Android Shell（独立授权）
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,androidShellTitle -->
+<!-- nav: commonSettings,phoneControlTitle,androidShellTitle -->
 `设置 › 手机操控 › Android Shell`。默认关闭；先开启手机操控，再阅读风险说明并单独允许。它运行的是这台手机的 Android `sh`，不是 Ubuntu bash，不要求无障碍、后台屏幕或 Android 14。
 
 - Shizuku：自行安装、启动 Shizuku，在本页明确请求授权并连接。服务实际可能是 shell（UID 2000）或 root（UID 0）；以页面和每次确认显示的身份为准。
@@ -105,7 +105,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 确认方式
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneConfirmTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneConfirmTitle -->
 `设置 › 手机操控 › 确认方式` · [打开](dshgo://open/phone-confirm)
 
 - **每次都询问**（默认）：进入新 App，以及真正发出消息、删除内容或付款前先问你（普通搜索提交不重复弹窗）。
@@ -124,7 +124,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 始终允许
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneAlwaysAllowTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneAlwaysAllowTitle -->
 `设置 › 手机操控 › 始终允许`
 
 一个总开关加一份 App 列表，默认关闭。从关打到开会先显示一行：「开启后 DSH 可不再询问就把内容发到这些应用，发出后无法撤回。」点**确认开启**才生效；关掉只要点一下开关，普通确认恢复。
@@ -133,7 +133,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 后台确认与返回
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneBackgroundGuideTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneBackgroundGuideTitle -->
 `设置 › 手机操控 › 后台确认与返回`
 
 手机操控开启后，这一行在手机操控页的**更多设置**里，点它可以重新查看说明。点**打开系统设置**会打开 DSH Go 的系统应用信息页。
@@ -144,14 +144,14 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 应用名单
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneAppRulesTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneAppRulesTitle -->
 `设置 › 手机操控 › 应用名单`
 
 为每个 App 选**不碰**、**每一步都确认**或**照常**。支付、银行、券商类 App 默认**不碰**，微信默认**每一步都确认**；没列出的 App 照常处理，敏感操作仍先问你。放宽规则时会说明风险，确认**我知道风险，仍然修改**后生效。点**添加 App** 可以按包名添加。
 
 ## 解除限制
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneUnlockTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneUnlockTitle -->
 `设置 › 手机操控 › 解除限制` · [打开](dshgo://open/phone-unlocks)
 
 三项默认都关闭，可以分别开启：
@@ -176,7 +176,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 起草模型会读取你这次的目标原话、DSH 的最终回答、抽象动作清单和已有技能的简短说明。动作清单不含屏幕文字、图像及坐标，输入操作用占位符表示。模型应把具体人名、号码、金额、地址和消息正文写成参数。草稿写入手机前会再检查敏感词，并遮盖引号内的值、成组数字和金额等。
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneSkillsTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneSkillsTitle -->
 草稿会出现在发起这次任务的对话里（输入框上方的一张卡），也都列在`设置 › 手机操控 › 手机技能`的**待确认**里；点**收下**、**改一改**或**不要**。草稿可以跨重启保留，最多 20 份，30 天后过期。**改一改**可以先修改五节正文，更新已有技能时也可以查看增删行。原技能已被其他编辑改动时，需要重新核对新版。只有收下的做法才会进入试用。需要指定某份已启用的技能时，在对话中输入技能名，例如 `/phone-find-item`。
 
 试用技能在所属应用中被实际采用并办成一次后成为常用。最近五次可评价使用里有三次不灵，会自动停用；你中途按停止、拒绝确认，或者接手后再让它继续，都不算它不灵。详情的最近五次结果也包括网络、模型或额度出错等“不算”的使用，这些不计入停用。恢复技能会重新开始计算失败。关闭学习会停止从手机任务自动起草。
@@ -185,7 +185,7 @@ iPhone 使用本机开发者连接（默认路线为 CoreDevice），不使用 A
 
 ## 导入手机技能（Android）
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneSkillsTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneSkillsTitle -->
 在 `设置 › 手机操控 › 手机技能` 点 **导入手机技能**，选择单个 UTF-8 编码的 `.md` 文件（如 `SKILL.md`）。文件使用本页支持的手机技能格式：`phone-` 开头的小写英文短名、标题、描述、触发条件、适用应用包名和五节正文：入口、步骤、容易出错的地方、怎样算办成、什么时候停下交给你。也支持英文标题，以及 `whenToUse`、「前提」「流程」写法。
 
 确认前先核对适用应用和脱敏后的正文。确认后，技能出现在**我的技能**，状态为试用中。同名技能或待确认草稿不会被覆盖。导入不会启动任务、安装回放脚本或更改手机操控的确认规则，关闭自动学习也能导入。

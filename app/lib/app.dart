@@ -6,14 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'companion/companion_initiative_owner.dart' show companionInitiativeProvider;
-import 'companion/companion_always_on.dart' show companionAlwaysOnOwnerProvider;
-import 'companion/companion_residency.dart' show companionResidencyProvider;
-import 'companion/companion_state.dart' show companionPhoneSessionsBridgeProvider;
 import 'desktop/ui/mac_window_insets.dart';
 import 'state/phone_operator_state.dart' show phoneOperatorBridgeProvider;
-import 'pets/pet_overlay_bridge.dart' show petOverlayBridgeProvider;
-import 'pets/pet_sheets.dart';
 import 'l10n/l10n.dart';
 import 'performance/performance_state.dart';
 import 'performance/refresh_rate.dart';
@@ -22,11 +16,9 @@ import 'remote/remote_background.dart';
 import 'state/app_info.dart';
 import 'state/exec_host_bridge_state.dart' show execHostBridgeStatusProvider;
 import 'state/appearance_state.dart';
-import 'state/live_activity_state.dart' show liveActivityProvider;
 import 'state/locale_state.dart';
 import 'state/notify_state.dart' show notifyChannelProvider;
 import 'state/root_state.dart' show localRootSyncProvider;
-import 'state/star_prompt.dart' show starPromptGateProvider, starPromptProvider;
 import 'state/talk_days_state.dart' show talkDaysProvider;
 import 'state/tile_style_state.dart';
 import 'state/visit_days_state.dart' show visitDaysProvider;
@@ -40,7 +32,6 @@ import 'ui/launch/launch_overlay.dart';
 import 'ui/shell/root_gate.dart';
 import 'ui/theme/theme.dart';
 import 'ui_config/ui_config_state.dart';
-import 'usage/usage_stats.dart';
 
 /// Unified theme-pack resolution across preview, `ui.json`, and user/plugin selection:
 /// 1. In-memory preview ([themePreviewOverrideProvider]) always wins.
@@ -105,13 +96,6 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     // Start loading the stored tile style now, so 全部功能 opens in it rather
     // than flashing the default first.
     ref.read(tileStyleProvider);
-    // Anonymous usage statistics live as long as the app, in either 界面
-    // (release builds: today is noted, and earlier days go out).
-    ref.read(usageStatsProvider);
-    // 公测版: the star prompt counts time in front from launch, in either 界面.
-    if (ref.read(starPromptGateProvider)) ref.read(starPromptProvider);
-    // 伙伴小屋: her invitation ledger is read now, so it is known before the room opens.
-    ref.read(companionInitiativeProvider);
     // 刷新率: some systems cap third-party apps at 60 Hz and then show their per-app
     // switch as an in-app setting; the app answers frames to run at the fastest rate
     // while it is actually drawing (see RefreshRateService).
@@ -136,11 +120,9 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     unawaited(channel.refreshChannels());
   }
 
-  /// Decoded pet sheets nobody pins and cached avatar stills go, as Flutter's
-  /// own image cache does.
+  /// Cached avatar stills go, as Flutter's own image cache does.
   @override
   void didHaveMemoryPressure() {
-    PetSheets.instance.trim();
     BotAvatar.clearStillCache();
   }
 
@@ -233,7 +215,6 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
           // Providers refresh before this build switches appL10n: redo the
           // activity titles and live activity strings in the new language.
           ref.invalidate(runActivityProvider);
-          ref.invalidate(liveActivityProvider);
           unawaited(ref.read(notifyChannelProvider).refreshChannels(locale: locale.languageCode));
           _rebuildAll();
         });
@@ -256,22 +237,17 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     if (widget.home == null) ref.watch(remoteBackgroundProvider);
     // Only Android's native phone control knows her sessions.
     if (Platform.isAndroid) {
-      ref.watch(companionPhoneSessionsBridgeProvider);
       ref.watch(phoneOperatorBridgeProvider);
       ref.watch(localRootSyncProvider);
     }
     if (Platform.isAndroid || Platform.operatingSystem == 'ohos') {
       ref.listen(execHostBridgeStatusProvider, (_, _) {});
     }
-    ref.watch(companionAlwaysOnOwnerProvider);
     // Each day the app is opened counts for 来过的日子, from the first launch on;
     // and the turns of 过去一年的对话 count from launch, before anything is sent.
     if (widget.home == null) {
       ref.listen(visitDaysProvider, (_, _) {});
       ref.listen(talkDaysProvider, (_, _) {});
-    }
-    if (ref.watch(companionResidencyProvider.select((s) => s.enabled))) {
-      ref.watch(petOverlayBridgeProvider);
     }
     // 刷新率设置改动时告诉原生;setMode 对同一个值不做任何事。
     unawaited(RefreshRateService.instance.setMode(ref.watch(performancePrefsProvider.select((p) => p.refreshRate))));

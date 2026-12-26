@@ -61,8 +61,6 @@ final class DesktopChannel {
     case "setWebViewBackground":
       setWebViewBackground(args)
       result(nil)
-    case "replaceApp":
-      replaceApp(with: args["path"] as? String ?? "", result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -109,19 +107,6 @@ final class DesktopChannel {
     view.underPageBackgroundColor = color
     view.wantsLayer = true
     view.layer?.backgroundColor = color.cgColor
-  }
-
-  /// Puts a new version where this one is. The app goes on from the files it has open until it quits.
-  private func replaceApp(with path: String, _ result: @escaping FlutterResult) {
-    DispatchQueue.global(qos: .userInitiated).async {
-      do {
-        _ = try FileManager.default.replaceItemAt(Bundle.main.bundleURL, withItemAt: URL(fileURLWithPath: path))
-        DispatchQueue.main.async { result(true) }
-      } catch {
-        let failure = FlutterError(code: "replace_failed", message: error.localizedDescription, details: nil)
-        DispatchQueue.main.async { result(failure) }
-      }
-    }
   }
 
   // MARK: Dragging

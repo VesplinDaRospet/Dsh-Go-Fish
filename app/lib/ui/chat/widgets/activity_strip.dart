@@ -17,7 +17,6 @@ import '../../../state/run_pulse.dart';
 import '../../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
 import '../../common/fluid_bits.dart';
 import '../../common/text_shimmer.dart';
-import '../../pets/pet_perch.dart';
 import '../../theme/theme.dart';
 import '../activity_copy.dart';
 import '../dock/dock_pill.dart';
@@ -110,7 +109,7 @@ class ActivityStripRise extends StatefulWidget {
   /// See [ActivityStrip.showTokens].
   final bool showTokens;
 
-  /// Whether to show the whale tail when no pet occupies the strip.
+  /// Whether to show the whale tail on the activity strip.
   final bool showWhale;
   final String? operatingSystem;
 
@@ -176,41 +175,28 @@ class _ActivityStripRiseState extends State<ActivityStripRise> with SingleTicker
     _drive(shown != null);
     final strip = _last;
     if (strip == null) return const SizedBox(width: double.infinity);
-    // The chat page's pet stands on the strip: one mascot a screen, so
-    // the whale tail steps aside while it does.
-    final perches = PetPerchScope.maybeOf(context);
     return AnimatedBuilder(
       animation: _height,
       builder: (context, child) => Align(alignment: Alignment.topCenter, heightFactor: _height.value, child: child),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: PetPerch(
-          kind: PerchKind.strip,
-          active: shown != null,
-          child: DockCardFace(
-            stadium: true,
-            child: ValueListenableBuilder<PerchKind?>(
-              valueListenable: perches?.occupied ?? _noPet,
-              builder: (context, occupied, _) => ActivityStrip(
-                activity: strip,
-                speedLevel: _lastLevel,
-                tokensPerSecond: widget.tokensPerSecond,
-                onTap: shown == null ? null : widget.onTap,
-                todoProgress: widget.todoProgress,
-                whale: widget.showWhale && occupied != PerchKind.strip,
-                showTokens: widget.showTokens,
-                operatingSystem: widget.operatingSystem,
-              ),
-            ),
+        child: DockCardFace(
+          stadium: true,
+          child: ActivityStrip(
+            activity: strip,
+            speedLevel: _lastLevel,
+            tokensPerSecond: widget.tokensPerSecond,
+            onTap: shown == null ? null : widget.onTap,
+            todoProgress: widget.todoProgress,
+            whale: widget.showWhale,
+            showTokens: widget.showTokens,
+            operatingSystem: widget.operatingSystem,
           ),
         ),
       ),
     );
   }
 }
-
-/// Outside a pet stage nothing ever stands on the strip.
-final _noPet = ValueNotifier<PerchKind?>(null);
 
 class ActivityStrip extends StatefulWidget {
   const ActivityStrip({

@@ -15,7 +15,7 @@ import '../../links/plugin_links.dart' show marketPluginLink;
 import '../../state/market_stats.dart';
 import '../../state/plugins_state.dart';
 import '../../state/runtime_capabilities_state.dart';
-import '../../update/version.dart';
+import '../../state/app_version.dart';
 import '../common/app_sheet.dart';
 import '../common/list_page_row.dart';
 import '../common/sheet_navigator.dart';

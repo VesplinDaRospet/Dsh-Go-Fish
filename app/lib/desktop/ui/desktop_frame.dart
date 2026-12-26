@@ -27,8 +27,6 @@ import '../../state/agent_backend_state.dart';
 import '../../state/sessions_state.dart' show currentSessionProvider;
 import '../../ui/chat/chat_chrome.dart' show ChatViewport;
 import '../../ui/features/all_features_page.dart';
-import '../../ui/hive/hive_front.dart';
-import '../../ui/hive/hive_page.dart';
 import '../../ui/remote/agent_sign_in_page.dart';
 import '../../ui/remote/agents_page.dart';
 import '../../ui/settings/settings_screen.dart';
@@ -36,7 +34,6 @@ import '../../ui/shell/adaptive/adaptive_layout.dart';
 import '../../ui/shell/adaptive/adaptive_scaffold.dart';
 import '../../ui/shell/session_search_page.dart' show showSessionSearch;
 import '../../ui/theme/theme.dart';
-import '../../ui/update/update_sheet.dart' show checkForUpdates, showUpdateSheet;
 import '../../ui/workspace/workspaces_page.dart';
 import '../macos_menu.dart' show DesktopCommand;
 import '../platform.dart';
@@ -74,7 +71,6 @@ class DesktopFrameState extends ConsumerState<DesktopFrame> with SingleTickerPro
   /// Built once first shown, then kept: each part stays as it was left.
   final _shown = <DesktopSection>{};
   late final AppLifecycleListener _lifecycle;
-  StreamSubscription<void>? _updateCheckRequests;
   StreamSubscription<DesktopCommand>? _menuCommands;
   bool _searching = false;
   bool _featuresOn = false;
@@ -89,14 +85,6 @@ class DesktopFrameState extends ConsumerState<DesktopFrame> with SingleTickerPro
       },
     );
     if (isDesktop) {
-      void runCheck() {
-        if (!mounted) return;
-        unawaited(checkForUpdates(context, ref));
-      }
-      _updateCheckRequests = DesktopWindow.instance.onUpdateCheckRequested.listen((_) => runCheck());
-      if (DesktopWindow.instance.consumeUpdateCheckRequest()) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => runCheck());
-      }
       _menuCommands = DesktopWindow.instance.onMenuCommand.listen(_run);
       if (DesktopWindow.instance.consumeMenuCommand() case final command?) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _run(command));
@@ -124,7 +112,6 @@ class DesktopFrameState extends ConsumerState<DesktopFrame> with SingleTickerPro
 
   @override
   void dispose() {
-    unawaited(_updateCheckRequests?.cancel());
     unawaited(_menuCommands?.cancel());
     _lifecycle.dispose();
     _fold.dispose();
@@ -235,17 +222,12 @@ class DesktopFrameState extends ConsumerState<DesktopFrame> with SingleTickerPro
         _toggleFold();
       case DesktopCommand.chats:
         show(DesktopSection.chat);
-      case DesktopCommand.hive:
-        show(DesktopSection.hive);
       case DesktopCommand.devices:
         show(DesktopSection.devices);
       case DesktopCommand.agents:
         show(DesktopSection.agents);
       case DesktopCommand.shortcuts:
         unawaited(showDesktopShortcuts(context));
-      case DesktopCommand.checkUpdate:
-        // [DesktopWindow.onUpdateCheckRequested] has it.
-        break;
     }
   }
 
@@ -369,7 +351,6 @@ class DesktopFrameState extends ConsumerState<DesktopFrame> with SingleTickerPro
           onSettings: _openSettings,
           onManageWorkspaces: () => push(const WorkspacesPage()),
           onAgentSignIn: _signInAgent,
-          onUpdate: () => unawaited(showUpdateSheet(context)),
         ),
       ),
     );
@@ -517,7 +498,6 @@ class _Root extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (section) {
     DesktopSection.chat => const _ChatColumns(),
-    DesktopSection.hive => const HiveInFront(child: HivePage()),
     DesktopSection.devices => const DevicesPage(),
     DesktopSection.agents => AgentsPage(onSelected: _FrameContent.of(context).onChatShown),
   };

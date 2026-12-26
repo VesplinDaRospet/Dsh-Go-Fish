@@ -21,6 +21,12 @@ const forkDefaults = {
   DSH_HOME: join(forkRoot, 'engine'),
   DSH_GO_HOST_HOME: home,
   DSH_GO_AUTOSTART_NAME: 'dsh-go-fish-agents',
+  // Fish tank: direct-only Remote data plane. DSH_GO_P2P=1 makes HostTunnel offer
+  // only LAN/P2P WebRTC and refuse Relay/TURN; cloud signaling still authenticates
+  // and connects the Host, but never carries the session data for this profile.
+  DSH_GO_P2P: '1',
+  // Fish shell: load only engine management + Remote, never Hive/Gateway/AgentHub.
+  DSH_GO_FISH_SHELL: '1',
 };
 // `stop` leaves this for a runner that is waiting to try again, with no host to ask.
 const stopFile = join(home, 'stop');
@@ -86,7 +92,7 @@ function run(version) {
     const callerArgs = process.argv.slice(2);
     const hasData = callerArgs.some(arg => arg === '--data' || arg.startsWith('--data='));
     const args = hasData ? callerArgs : [...callerArgs, '--data', join(forkRoot, 'agents')];
-    child = spawn(process.execPath, [join(home, 'versions', version.hash, 'bin', 'dsh-go-agents.js'), 'serve', ...args], {
+    child = spawn(process.execPath, [join(home, 'versions', version.hash, 'bin', 'dsh-fish-shell.js'), 'serve', ...args], {
       env: childEnv, cwd: homedir(), windowsHide: true, stdio: ['ignore', 'ignore', log],
     });
     closeSync(log);

@@ -133,8 +133,8 @@ void main() {
     await openMenu(tester);
     final groups = tester.widgetList<SheetGroup>(find.byType(SheetGroup)).toList();
     expect(groups.map((g) => g.title), [null, '快捷指令', '朗读助手']);
-    // The app's own 朗读 and each plugin's.
-    expect(find.text('朗读'), findsNWidgets(3));
+    // Windows desktop intentionally has no phone read-aloud action; only the two plugin items remain.
+    expect(find.text('朗读'), findsNWidgets(2));
     expect(find.text('要点'), findsOneWidget);
     // The plugin groups come after 复制.
     expect(tester.getTopLeft(find.text('要点')).dy, greaterThan(tester.getTopLeft(find.text('复制')).dy));

@@ -79,7 +79,7 @@ async function refreshAutostartBounded(script) {
 async function publish(id, dataRoot) {
   const hash = await contentHash(), state = await readInstalled(), target = join(versions, hash);
   const present = name => stat(join(target, name)).then(info => info.isFile(), absent);
-  if (!await present('bin/dsh-go-agents.js') || !await present('lib/server.js') || !await present('package.json')) {
+  if (!await present('bin/dsh-fish-shell.js') || !await present('lib/shell-host.js') || !await present('package.json')) {
     const copy = join(versions, `.${randomUUID()}`);
     try {
       for (const part of PARTS) await cp(join(PACKAGE, part), join(copy, part), { recursive: true });
@@ -94,7 +94,11 @@ async function publish(id, dataRoot) {
   // Best-effort bounded refresh: a slow/restricted registry or cron policy must not block installation.
   await refreshAutostartBounded(RUNNER);
   const running = await findHost(dataRoot);
-  if (running && running.build !== hash) await ask(running, 'restart-idle');
+  if (running && running.build !== hash) {
+    const handoff = await ask(running, 'restart-idle');
+    // The Fish host retired idle handoff: explicitly hand over to the new version on its supervisor.
+    if (handoff.status === 410) await ask(running, 'restart');
+  }
   // Only published versions: a staging directory is not ours to remove.
   const kept = new Set([hash, previous?.hash, running?.build]);
   for (const name of await readdir(versions)) if (/^[0-9a-f]{16}$/.test(name) && !kept.has(name)) await rm(join(versions, name), { recursive: true, force: true }).catch(() => {});

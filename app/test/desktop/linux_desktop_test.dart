@@ -23,10 +23,8 @@ import 'package:dsh_app/desktop/window.dart';
 import 'package:dsh_app/desktop/windows_firewall.dart';
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/android_features.dart' show operatingSystemProvider;
-import 'package:dsh_app/state/update_state.dart';
 import 'package:dsh_app/ui/settings/interface_page.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
-import 'package:dsh_app/update/version.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -772,7 +770,7 @@ void main() {
     });
   });
 
-  group('First-run auto-update gating on Linux', () {
+  group('First-run stable edition has no auto-update controls on Linux', () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       AppLocale.use(AppLocale.zhCN);
@@ -784,11 +782,8 @@ void main() {
       AppLocale.use(AppLocale.zhCN);
     });
 
-    Widget wrapStep(Widget step, AppUpdateState updateState) => ProviderScope(
-      overrides: [
-        ...desktopOverrides(),
-        appUpdateProvider.overrideWith(() => _FixedUpdateController(updateState)),
-      ],
+    Widget wrapStep(Widget step) => ProviderScope(
+      overrides: desktopOverrides(),
       child: MaterialApp(
         theme: testTheme(Brightness.light),
         locale: AppLocale.zhCN,
@@ -798,63 +793,18 @@ void main() {
       ),
     );
 
-    testWidgets('hides Step 2 auto-update toggle and Step 4 receipt entry before load or when not checkable', (
-      tester,
-    ) async {
+    testWidgets('removes the update toggle from prefs and the receipt update entry', (tester) async {
       useDesktop(tester, const Size(1180, 760));
-      const unloadedState = AppUpdateState(
-        loaded: false,
-        installable: true,
-        autoCheck: true,
-        current: AppVersion(2, 1, 1),
-      );
-      await tester.pumpWidget(wrapStep(DesktopSetupPrefsStep(onBack: () {}, onNext: () {}), unloadedState));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('wizard-auto-update')), findsNothing);
-      expect(find.byType(Divider), findsOneWidget);
-
-      const linuxUpdateState = AppUpdateState(
-        loaded: true,
-        installable: false,
-        noticeOnly: false,
-        autoCheck: true,
-        current: AppVersion(2, 1, 1),
-      );
-
-      await tester.pumpWidget(wrapStep(DesktopSetupPrefsStep(onBack: () {}, onNext: () {}), linuxUpdateState));
+      await tester.pumpWidget(wrapStep(DesktopSetupPrefsStep(onBack: () {}, onNext: () {})));
       await tester.pump();
       expect(find.byKey(const ValueKey('wizard-auto-start')), findsOneWidget);
       expect(find.byKey(const ValueKey('wizard-close-to-tray')), findsOneWidget);
       expect(find.byKey(const ValueKey('wizard-auto-update')), findsNothing);
       expect(find.byType(Divider), findsOneWidget);
 
-      await tester.pumpWidget(
-        wrapStep(DesktopSetupReadyStep(phone: null, onBack: () {}, onStart: () {}), linuxUpdateState),
-      );
+      await tester.pumpWidget(wrapStep(DesktopSetupReadyStep(onBack: () {}, onStart: () {})));
       await tester.pump();
       expect(find.textContaining('自动检查桌面端更新'), findsNothing);
-    });
-
-    testWidgets('keeps Step 2 auto-update toggle and Step 4 receipt entry when updates are checkable', (tester) async {
-      useDesktop(tester, const Size(1180, 760));
-      const windowsUpdateState = AppUpdateState(
-        loaded: true,
-        installable: true,
-        desktopInstaller: true,
-        autoCheck: true,
-        current: AppVersion(2, 1, 1),
-      );
-
-      await tester.pumpWidget(wrapStep(DesktopSetupPrefsStep(onBack: () {}, onNext: () {}), windowsUpdateState));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('wizard-auto-update')), findsOneWidget);
-      expect(find.byType(Divider), findsNWidgets(2));
-
-      await tester.pumpWidget(
-        wrapStep(DesktopSetupReadyStep(phone: null, onBack: () {}, onStart: () {}), windowsUpdateState),
-      );
-      await tester.pump();
-      expect(find.textContaining('自动检查桌面端更新'), findsOneWidget);
     });
   });
 
@@ -980,14 +930,6 @@ class _FakeWindowControls implements WindowControls {
 
   @override
   void startDragging() {}
-}
-
-class _FixedUpdateController extends AppUpdateController {
-  _FixedUpdateController(this._state);
-  final AppUpdateState _state;
-
-  @override
-  AppUpdateState build() => _state;
 }
 
 class _StatefulTapProbe extends StatefulWidget {

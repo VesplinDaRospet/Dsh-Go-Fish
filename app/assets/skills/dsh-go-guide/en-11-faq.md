@@ -67,34 +67,22 @@ Screen off, locking the phone, or 3 idle minutes without a phone action ends the
 
 Drag the bar to the left, center or right at any height, drag it off a side edge to shrink it to a ball, or tap the icon at its left end (or **Shrink to a ball** in the expanded card). To let it fold away automatically, turn on **Collapse when idle** (off by default) under the floating bar settings so an idle capsule shrinks to a ball on its own; idle balls fade and tuck half off-edge, and you can lower **Idle opacity** further.
 
-## The pet is gone
-
-- Not in chats: if set to **None**, pick a pet again; if hidden for an hour, tap **Show now**.
-- Not outside the app: verify **Show outside the app** is on and overlay permission is granted. **When to show** defaults to **When active** (hides after 5 quiet minutes); if hidden for today, tap **Restore** on the pet page. It also hides while the app is in the foreground or during phone control.
-
-See [Pets](06-pets.md).
-
-## A plugin is installed but doesn't show up
-
-Ensure the plugin is enabled and restart the engine if prompted. Native UI requires the dsh-go bridge (built into the local engine, usually absent on remote hosts, and not shown over DSH Remote); also check whether a display slot was turned off in the plugin's details. Panels without native UI appear under Plugins in All features; see [Plugins](08-plugins.md).
-
 ## What the app sends
 
-<!-- nav: commonSettings,hubPrivacy,usageStatsTitle -->
-`Settings › Privacy and sharing › Send anonymous usage stats` · [Open](dshgo://open/usage-stats)
+<!-- nav: commonSettings,hubPrivacy -->
+`Settings › Privacy and sharing` · [Open](dshgo://open/privacy)
 
-Anonymous usage statistics are on by default (toggle on the welcome screen or here anytime) and send at most one daily summary for prior days, keyed by a random ID rotated every 90 days:
+The app itself does not upload analytics, chats or usage data. The official DSH session log upload switch under Privacy and sharing comes from the current host's official plugin: when it is on, DSH uploads session logs according to that plugin's rules. It is on by default and can be turned off at any time.
 
-- Included: app and OS versions, CPU architecture, phone brand and model, vendor OS version, app language, local engine launch mode; daily counts of messages, voice inputs (excluding voice calls), phone control tasks, generations, shares, installed plugins, tavern messages, companion room visits, connected voice calls, and provider-reported input/output token totals (never estimated). While on, installing a plugin or Workshop item also sends one anonymous, deduplicated install count signed with a separate device key to power market rankings. Android also summarizes daily foreground activity, first collection date, feature outcomes, and system-confirmed crashes/ANRs (cannot measure live online users).
-- Never included: accounts, API keys, chats, character cards, files, prompts, host addresses, specific model names, or device IDs like phone number or IMEI.
-- When turned off: stops feature, install and model stats and deletes unsent local data; Android still reports one content-free anonymous daily-activity count. Reports already received by the server cannot be withdrawn.
+Apart from the official DSH session log upload setting above, all other data stays entirely local. Selected configuration is used for sharing only when you actively create a share link, QR code or file.
+
 
 ## Local text recognition and Google ML Kit
 
-<!-- nav: commonSettings,hubSettingsPhoneControl -->
+<!-- nav: commonSettings,phoneControlTitle -->
 `Settings › Phone control`
 
-- Android Phone control uses bundled Google ML Kit Chinese text recognition (`com.google.mlkit:text-recognition-chinese:16.0.1`) by default; turn it off under **More settings** -> **Text recognition**. Recognition runs on device and never sends screenshots or text to Google (they may be sent to your configured model), while Google's SDK collects device model, app version and timing telemetry independently of the anonymous stats switch above.
+- Android Phone control uses bundled Google ML Kit Chinese text recognition (`com.google.mlkit:text-recognition-chinese:16.0.1`) by default; turn it off under **More settings** -> **Text recognition**. Recognition runs on device and never sends screenshots or text to Google (they may be sent to your configured model), while Google's SDK collects device model, app version and timing telemetry independently of this app's privacy settings.
 - Turning it off prevents new recognition or SDK initialization (in-flight work may finish), without uninstalling the SDK or clearing prior SDK stats.
 - DSH Remote's pairing QR scanner also initializes the shared ML Kit SDK on demand when opened, independently of Phone control; use account sign-in if you prefer not to use QR scanning.
 - See [Google ML Kit terms](https://developers.google.com/ml-kit/terms) and [Android SDK data disclosure](https://developers.google.com/ml-kit/android-data-disclosure).

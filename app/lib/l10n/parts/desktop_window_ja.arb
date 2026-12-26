@@ -3,7 +3,5 @@
   "desktopWindowTrayOpen": "開く",
   "desktopWindowTrayPair": "スマホをペアリング",
   "desktopWindowTrayQuit": "終了",
-  "desktopWindowTraySoftwareRender": "ソフトウェア描画で再起動",
-  "desktopWindowTrayTip": "DSH Go",
-  "desktopWindowTrayCheckUpdate": "アップデートを確認"
+  "desktopWindowTraySoftwareRender": "ソフトウェア描画で再起動"
 }

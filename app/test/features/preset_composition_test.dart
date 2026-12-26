@@ -64,7 +64,8 @@ void main() {
     });
 
     test('rendering unchanged keeps the Host text', () {
-      expect(standard.render(enabled: standard.enabled), _fixture('standard').trimRight());
+      // Host fixtures are CRLF in a Windows checkout; YAML's emitted line endings are LF.
+      expect(standard.render(enabled: standard.enabled), _fixture('standard').replaceAll('\r\n', '\n').trimRight());
     });
 
     test('switches and the prompt', () {

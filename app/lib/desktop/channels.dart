@@ -49,6 +49,7 @@ abstract final class DesktopChannels {
     // macOS answers it natively (macos/Runner/DesktopSounds.swift).
     if (!Platform.isMacOS) 'dsh/feel': handleFeelChannel,
     'dsh/files': handleFilesChannel,
+    'dsh/media': handleMediaChannel,
     'dsh/notify': _handleNotifyChannel,
   };
 

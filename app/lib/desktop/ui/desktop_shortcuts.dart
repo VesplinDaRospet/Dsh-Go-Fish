@@ -88,12 +88,14 @@ class DesktopShortcuts extends StatefulWidget {
   final VoidCallback onBack;
   final Widget child;
 
-  static const _digits = [
-    LogicalKeyboardKey.digit1,
-    LogicalKeyboardKey.digit2,
-    LogicalKeyboardKey.digit3,
-    LogicalKeyboardKey.digit4,
-  ];
+  /// One digit per live desktop section. Keep this an explicit map: indexing
+  /// digits by enum position silently breaks every shortcut when a section is
+  /// removed, which took the whole desktop frame down with a RangeError.
+  static const _sectionKeys = <DesktopSection, LogicalKeyboardKey>{
+    DesktopSection.chat: LogicalKeyboardKey.digit1,
+    DesktopSection.devices: LogicalKeyboardKey.digit2,
+    DesktopSection.agents: LogicalKeyboardKey.digit3,
+  };
 
   @override
   State<DesktopShortcuts> createState() => _DesktopShortcutsState();
@@ -122,7 +124,8 @@ class _DesktopShortcutsState extends State<DesktopShortcuts> {
       shortcuts: {
         commandKey(LogicalKeyboardKey.keyK): const _Search(),
         commandKey(LogicalKeyboardKey.keyN): const _NewChat(),
-        for (final (i, digit) in DesktopShortcuts._digits.indexed) commandKey(digit): _Section(DesktopSection.values[i]),
+        for (final MapEntry(key: section, value: digit) in DesktopShortcuts._sectionKeys.entries)
+          commandKey(digit): _Section(section),
         commandKey(LogicalKeyboardKey.keyB): const _Fold(),
         commandKey(LogicalKeyboardKey.comma): const _Settings(),
         commandKey(LogicalKeyboardKey.slash): const _Help(),
@@ -165,7 +168,7 @@ class _ShortcutSheet extends StatelessWidget {
     final rows = <(String, List<List<String>>)>[
       (l10n.desktopKeySearch, [[mod, 'K']]),
       (l10n.desktopKeyNewChat, [[mod, 'N']]),
-      (l10n.desktopKeySections, [[mod, '1…4']]),
+      (l10n.desktopKeySections, [[mod, '1…3']]),
       (l10n.desktopKeySidebar, [[mod, 'B']]),
       (l10n.desktopKeySettings, [[mod, ',']]),
       (l10n.desktopKeyBack, [['Esc'], backAlt]),

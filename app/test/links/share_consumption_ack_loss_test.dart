@@ -1,5 +1,10 @@
 // Actual Dart consumer with an explicit transport-fault receiver. This is not
 // a claim that HMS/device packet loss has been measured.
+// OHOS share leases only register POSIX cache paths; see
+// share_consumption_test.dart for the Windows host boundary.
+@TestOn('!windows')
+library;
+
 import 'dart:io';
 
 import 'package:dsh_app/links/share_intake.dart';

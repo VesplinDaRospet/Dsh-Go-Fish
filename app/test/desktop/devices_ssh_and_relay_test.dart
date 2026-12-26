@@ -303,4 +303,36 @@ void main() {
     expect(find.widgetWithText(TextButton, '移出蜂巢'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Fish shell ready without a Gateway hides pairing and device registry only', (tester) async {
+    useDesktop(tester, const Size(1200, 1080));
+    mockClipboard(tester);
+    final fake = FakeComputer(
+      const ThisComputer(
+        phase: ThisComputerPhase.ready,
+        remoteAccount: RemoteAccountState(serverUrl: 'https://dsh.r2049.cn', signedIn: false),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopOverrides(fake: fake),
+        child: testApp(const DevicesPage()),
+      ),
+    );
+    await _settle(tester);
+
+    // The retired Gateway/Hive registry and its phone pairing plate are not
+    // advertised when the Fish host is ready without a Gateway.
+    expect(find.text('设备'), findsOneWidget);
+    expect(find.byKey(const ValueKey('devices-pair-pane')), findsNothing);
+    expect(find.byKey(const ValueKey('devices-list-card')), findsNothing);
+    expect(find.text('加入另一台电脑'), findsNothing);
+
+    // Hosted services that do not depend on the retired Gateway remain usable.
+    expect(find.byKey(const ValueKey('devices-ssh-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('devices-add-ssh')), findsOneWidget);
+    expect(find.byKey(const ValueKey('devices-remote-account-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('devices-relay-nologin-badge')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

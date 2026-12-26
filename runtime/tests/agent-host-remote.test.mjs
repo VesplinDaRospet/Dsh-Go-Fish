@@ -18,7 +18,9 @@ import { generateKey, NoiseSession } from '../agent-host/lib/gateway/noise.js';
 import { RtcChunkCodec } from '../agent-host/lib/gateway/p2p.js';
 import { Node } from '../agent-host/lib/hive/node.js';
 import { ClientHivePool, PeerHiveTunnel } from '../agent-host/lib/remote/client-hive.js';
-import { HostTunnel } from '../agent-host/lib/remote/host-tunnel.js';
+import {
+  HostTunnel, decodeLocalDshBinaryResponse, isDirectOnlyRemote, isRelayCandidate, withoutRelayCandidates,
+} from '../agent-host/lib/remote/host-tunnel.js';
 import {
   createControlFrame, createNoisePrologue, createRemoteMessage, decodeControlFrame,
   decodeRelayDataFrame, decodeRemoteMessage, DshfCodec, encodeControlFrame, encodeRelayDataFrame,
@@ -106,6 +108,7 @@ function createMockRemoteServer({
     relayDataFrames: 0,
     relayAttaches: 0,
     controlRelayFrames: 0,
+    turnCredentialRequests: 0,
     devices,
     links,
     peers,
@@ -475,6 +478,7 @@ function createMockRemoteServer({
     }
 
     if (req.method === 'GET' && path === '/api/v1/turn/credentials') {
+      state.turnCredentialRequests++;
       return sendJson(res, 200, { iceServers: [] });
     }
 
@@ -829,6 +833,9 @@ async function connectNoiseTestClient(mock, { hostDeviceId, hostIdentityKey, rtc
       readyResolve();
     } else if (frame.type === 'relay' && !dataWs && !viaRtc) {
       onCiphertext(fromBase64Url(p.ciphertext), p.counter);
+    } else if (frame.type === 'connect.rejected') {
+      readyReject(Object.assign(new Error(p.message), { code: p.code }));
+      closedResolve();
     } else if (frame.type === 'error') {
       readyReject(Object.assign(new Error(p.message), { code: p.code }));
       closedResolve();
@@ -1248,7 +1255,9 @@ for (const mode of ['control-relay', 'relay-attach', 'webrtc']) {
     undo(() => rmSync(dataRoot, { recursive: true, force: true }));
 
     let emitSession;
+    let largeSubmission = null;
     const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const largeImageBytes = Buffer.alloc(2 * 1024 * 1024, 0x5a);
     const mockSession = {
       ref: { backendId: 'claude', sessionId: 's-remote-1' },
       cwd: dataRoot,
@@ -1256,10 +1265,14 @@ for (const mode of ['control-relay', 'relay-attach', 'webrtc']) {
       capabilities: {},
       history: async () => [{
         type: 'user.message', id: 'u1', text: 'hi remote', source: 'user',
-        images: [{ id: 'img-1', width: 2, height: 2, mediaType: 'image/png', bytes: imageBytes.length, read: async () => imageBytes }],
+        images: [
+          { id: 'img-1', width: 2, height: 2, mediaType: 'image/png', bytes: imageBytes.length, read: async () => imageBytes },
+          { id: 'img-large', width: 2048, height: 1024, mediaType: 'image/png', bytes: largeImageBytes.length, read: async () => largeImageBytes },
+        ],
       }],
       submit: async input => {
-        emitSession?.([{ type: 'user.message', id: input.clientMessageId, text: input.text, source: 'user' }]);
+        if (input.text.length > 100_000) largeSubmission = input.text;
+        emitSession?.([{ type: 'user.message', id: input.clientMessageId, text: input.text.length > 100_000 ? 'accepted-large-input' : input.text, source: 'user' }]);
         return { accepted: true };
       },
       subscribe(listener) { emitSession = listener; return () => {}; },
@@ -1300,6 +1313,7 @@ for (const mode of ['control-relay', 'relay-attach', 'webrtc']) {
     assert.equal(desc.harnessVersion, null);
     assert.equal(desc.gatewayId, host.gateway.id);
     assert.ok(desc.capabilities.includes('harness.remote.v3'));
+    assert.ok(desc.capabilities.includes('harness.remote.transfer.v1'));
     assert.ok(desc.capabilities.includes('agent.backends.v1'));
     assert.ok(desc.capabilities.includes('dsh.go.agents.v1'));
     assert.ok(desc.capabilities.includes('dshgo.agents-only.v1'));
@@ -1355,6 +1369,64 @@ for (const mode of ['control-relay', 'relay-attach', 'webrtc']) {
     assert.equal(imgRes.ok, true);
     assert.deepEqual(Buffer.from(imgRes.value.base64, 'base64'), imageBytes);
 
+    // 4b. A prompt above the 2 MiB direct RPC budget travels as 512 KiB chunks.
+    // The complete envelope reaches the backend unchanged, and its reply stays inline.
+    if (mode === 'control-relay') {
+      // 900k Chinese characters fit the command's 1 MiB code-unit budget,
+      // but their UTF-8 JSON is > 2 MiB: input size and character count are different limits.
+      const largeText = '鱼'.repeat(900_000);
+      const envelope = Buffer.from(JSON.stringify({
+        endpoint: 'agentBackends/call',
+        payload: { args: { request: { op: 'submit', key, input: { text: largeText, clientMessageId: 'msg-large' } } } },
+      }), 'utf8');
+      assert.ok(envelope.length > 2 * 1024 * 1024);
+      const transferId = uuidV7();
+      const totalChunks = Math.ceil(envelope.length / (512 * 1024));
+      assert.ok(totalChunks > 1);
+      assert.deepEqual(await client.rpc('harness.remote.transfer.open', {
+        transferId, totalBytes: envelope.length, totalChunks,
+      }), { opened: true, transferId });
+      for (let index = 0; index < totalChunks; index++) {
+        const start = index * 512 * 1024;
+        const accepted = await client.rpc('harness.remote.transfer.chunk', {
+          transferId, index, data: envelope.subarray(start, Math.min(start + 512 * 1024, envelope.length)).toString('base64'),
+        });
+        assert.deepEqual(accepted, { accepted: true, transferId, index });
+      }
+      const committed = await client.rpc('harness.remote.transfer.commit', { transferId });
+      assert.equal(committed.kind, 'inline');
+      assert.equal(committed.response.ok, true);
+      assert.equal(committed.response.value.ok, true, JSON.stringify(committed.response.value.error));
+      assert.equal(largeSubmission, largeText, 'backend must receive the complete oversized request exactly once');
+      await client.rpc('harness.remote.transfer.close', { transferId });
+
+      // 4c. The same channel brings an oversized response back in ordered chunks.
+      const fetchEnvelope = Buffer.from(JSON.stringify({
+        endpoint: 'agentBackends/image', payload: { args: { request: { key, id: 'img-large' } } },
+      }), 'utf8');
+      const readId = uuidV7();
+      await client.rpc('harness.remote.transfer.open', {
+        transferId: readId, totalBytes: fetchEnvelope.length, totalChunks: 1,
+      });
+      await client.rpc('harness.remote.transfer.chunk', { transferId: readId, index: 0, data: fetchEnvelope.toString('base64') });
+      const descriptor = await client.rpc('harness.remote.transfer.commit', { transferId: readId });
+      assert.equal(descriptor.kind, 'chunked');
+      assert.equal(descriptor.transferId, readId);
+      assert.ok(descriptor.totalBytes > 2 * 1024 * 1024);
+      assert.ok(descriptor.totalChunks > 1);
+      const parts = [];
+      for (let index = 0; index < descriptor.totalChunks; index++) {
+        const chunk = await client.rpc('harness.remote.transfer.read', { transferId: readId, index });
+        assert.equal(chunk.transferId, readId);
+        assert.equal(chunk.index, index);
+        parts.push(Buffer.from(chunk.data, 'base64'));
+      }
+      const fetched = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      assert.equal(fetched.ok, true);
+      assert.ok(Buffer.from(fetched.value.base64, 'base64').equals(largeImageBytes));
+      await client.rpc('harness.remote.transfer.close', { transferId: readId });
+    }
+
     if (mode === 'relay-attach') {
       assert.ok(mock.state.relayAttaches >= 2, 'both host and client must attach to relay data WS');
       assert.ok(mock.state.relayDataFrames > 0, 'ciphertext must flow on relay data WS');
@@ -1381,7 +1453,9 @@ for (const mode of ['control-relay', 'relay-attach', 'webrtc']) {
   });
 }
 
-test('multi-host concurrent Hive across Remote tunnels (A -> B & C simultaneously) with allowedFeed fence and CLI', TIMEOUT, async t => {
+// Retired in the Fish shell: the legacy Hive CLI and cross-host companion tunnels no longer exist.
+// Ordinary Remote tunnels, Direct-only and single-host R2DP remain covered by the other cases above.
+test('multi-host concurrent Hive across Remote tunnels (A -> B & C simultaneously) with allowedFeed fence and CLI', { ...TIMEOUT, skip: 'Hive retired in Fish shell' }, async t => {
   const undo = cleanup(t);
   const mock = createMockRemoteServer({ relayAttach: true });
   await mock.start();
@@ -2554,4 +2628,124 @@ test('RemoteManager removeHost revokes membership host-authoritatively and updat
   assert.equal(after.hosts.some(h => h.id === staleId), false);
   await host.remote.refreshHosts();
   assert.equal(host.remote.state().hosts.some(h => h.id === staleId), false);
+});
+
+
+// ── Fish tank: direct-only Remote data plane ─────────────────────────────────
+
+test('direct-only helper keeps host/srflx candidates but drops TURN relay candidates', () => {
+  assert.equal(isDirectOnlyRemote({ DSH_GO_P2P: '1' }), true);
+  assert.equal(isDirectOnlyRemote({ DSH_GO_P2P: '1', DSH_GO_ALLOW_RELAY: '' }), true);
+  assert.equal(isDirectOnlyRemote({ DSH_GO_P2P: '1', DSH_GO_ALLOW_RELAY: '1' }), false);
+  assert.equal(isDirectOnlyRemote({}), false);
+  const sdp = [
+    'v=0', 'a=mock-offer', 'a=candidate:1 1 udp 100 192.168.1.19 50001 typ host',
+    'a=candidate:2 1 udp 90 203.0.113.9 50002 typ srflx', 'a=candidate:3 1 udp 10 198.51.100.8 3478 typ relay raddr 203.0.113.9 rport 50002',
+  ].join('\r\n');
+  assert.equal(isRelayCandidate('candidate:3 1 udp 10 198.51.100.8 3478 typ relay'), true);
+  assert.equal(isRelayCandidate('candidate:2 1 udp 90 203.0.113.9 50002 typ srflx'), false);
+  assert.equal(isRelayCandidate('candidate:1 1 udp 100 192.168.1.19 50001 typ host'), false);
+  assert.equal(withoutRelayCandidates(sdp), sdp.split('\r\n').filter(line => !line.includes('typ relay')).join('\n'));
+  assert.equal(withoutRelayCandidates(undefined), undefined);
+});
+
+test('direct-only Remote advertises LAN/P2P only, never asks for TURN, and refuses a Relay fallback', TIMEOUT, async t => {
+  const undo = cleanup(t);
+  const mock = createMockRemoteServer({ relayAttach: true, webrtc: true });
+  await mock.start();
+  undo(() => mock.close());
+  const rtcPair = createInMemoryRtcPair();
+  const dataRoot = mkdtempSync(join(tmpdir(), 'agent-remote-direct-only-'));
+  undo(() => rmSync(dataRoot, { recursive: true, force: true }));
+  const host = await startAgentHost({
+    dataRoot,
+    gateway: { listen: { host: '127.0.0.1', discoveryPort: null } },
+    remote: {
+      rtcFactory: rtcPair.hostFactory,
+      env: { ...process.env, DSH_GO_P2P: '1', DSH_GO_ALLOW_RELAY: '', DSH_GO_STUN_URLS: '' },
+    },
+    hub: {
+      load: async () => ({
+        claudeBackend: { id: 'claude', descriptor: { label: 'Claude' }, detect: async () => ({ installed: false }) },
+        codexBackend: { id: 'codex', descriptor: { label: 'Codex' }, detect: async () => ({ installed: false }) },
+        ACP_PRESETS: [],
+        createAcpBackend: spec => ({ id: `acp:${spec.key}`, descriptor: { label: spec.label }, detect: async () => ({ installed: false }) }),
+      }),
+    },
+  });
+  undo(() => host.close());
+  const url = new URL(host.url), token = url.searchParams.get('token');
+  const login = await apiPost(url, token, '/dsh-go/v1/remote-account', {
+    action: 'login-password', email: 'alice@example.test', password: 'secret-password-99', serverUrl: mock.state.url,
+  });
+  assert.equal(login.body.signedIn, true);
+  await until(async () => (await apiGet(url, token, '/dsh-go/v1/remote-account')).body.status === 'connected');
+
+  const hostPeer = await until(() => [...mock.state.peers.values()].flatMap(set => [...set]).find(peer => peer.role === 'host'));
+  assert.equal(hostPeer.role, 'host');
+  assert.ok(hostPeer.capabilities.includes('transport.lan'));
+  assert.ok(hostPeer.capabilities.includes('transport.p2p'));
+  assert.ok(hostPeer.capabilities.includes('transport.relay'), 'cloud control/signaling capability stays online');
+  assert.equal(hostPeer.capabilities.includes('transport.turn'), false, 'TURN must not be advertised');
+
+  // A direct WebRTC client reaches the host over the in-memory P2P pair.
+  const direct = await connectNoiseTestClient(mock.state, {
+    hostDeviceId: login.body.hostDeviceId,
+    hostIdentityKey: login.body.hostIdentityKey,
+    rtcFactory: rtcPair.clientFactory,
+  });
+  undo(() => direct.close());
+  const described = await direct.rpc('harness.transport.describe', {});
+  assert.equal(described.hasDsh, false);
+  // The real phone enables 16 MiB frames only when the Host advertises this.
+  // A large initial history RPC otherwise fails on the 4 MiB send limit and
+  // looks like a broken direct link (followed by a Relay retry).
+  assert.ok(described.capabilities.includes('remote.secure.16m.v1'));
+  const negotiated = await direct.rpc('remote.secure.negotiate', { maxMessageBytes: LARGE_SECURE_MESSAGE_BYTES });
+  assert.equal(negotiated.maxMessageBytes, LARGE_SECURE_MESSAGE_BYTES);
+  assert.equal(mock.state.turnCredentialRequests, 0, 'direct-only Host must not request TURN credentials');
+  direct.close();
+
+  // An old/relay-only client is rejected before any relay.attach can happen.
+  await assert.rejects(
+    () => connectNoiseTestClient(mock.state, {
+      hostDeviceId: login.body.hostDeviceId,
+      hostIdentityKey: login.body.hostIdentityKey,
+    }),
+    error => error.code === 'TRANSPORT_NOT_ALLOWED',
+  );
+  assert.equal(mock.state.relayAttaches, 0);
+  assert.equal(mock.state.controlRelayFrames, 0);
+  assert.equal(mock.state.relayDataFrames, 0);
+  assert.equal(mock.state.turnCredentialRequests, 0);
+});
+
+// ── Fish tank: binary RPC results through the Remote Host proxy ─────────────
+
+test('local DSH multipart bytes are restored as base64 for the JSON Remote tunnel', () => {
+  // Same envelope as dsh web's workspaceFiles/readBytes HTTP answer: PNG-like
+  // bytes with NUL/0xff/CRLF in an octet-stream part, and a JSON metadata part.
+  const boundary = 'fish-binary-boundary-7d4e';
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0x80, 0x7f, 0x0d, 0x0a, 0x73, 0x01]);
+  const envelope = {
+    type: 'server-response', rpcId: 'rpc-binary-fixture',
+    result: { ok: true, value: { version: 'v1:620770', bytes: 620770, offset: 0, data: null, eof: false } },
+    attachments: [{ path: ['data'], codec: 'bytes', part: 'bytes-0' }],
+  };
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="bytes-0"; filename="blob"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+    bytes, Buffer.from(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n`),
+    Buffer.from(JSON.stringify(envelope)), Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const decoded = decodeLocalDshBinaryResponse(`multipart/form-data; boundary=${boundary}`, body);
+  const value = decoded.result.value;
+  assert.equal(value.data, bytes.toString('base64'));
+  assert.deepEqual(Buffer.from(value.data, 'base64'), bytes);
+  assert.equal(value.bytes, 620770);
+  assert.equal(value.version, 'v1:620770');
+  assert.equal(value.eof, false);
+  assert.equal(decoded.result.ok, true);
+  assert.throws(() => decodeLocalDshBinaryResponse(
+    `multipart/form-data; boundary=${boundary}`, body.subarray(0, body.length - 12)),
+    /has no end|missing part|no metadata/i);
 });

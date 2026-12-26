@@ -81,15 +81,12 @@
   "desktopJoinHint": "粘贴那台电脑的配对链接",
   "desktopJoinAction": "加入",
   "desktopJoinFailed": "没有加入，链接可能已失效",
-  "desktopHiveRooms": "群",
-  "desktopHiveActivity": "动态",
   "desktopDshRunning": "在运行",
   "desktopDshFound": "已找到",
   "desktopNeedsPart": "还差一个运行组件",
   "desktopWelcome": "欢迎使用 DSH Go",
-  "desktopWelcomeText": "先看看这台电脑上有什么，再连上手机",
+  "desktopWelcomeText": "先看看这台电脑，再调好偏好，就可以开始",
   "desktopStepComputer": "这台电脑",
-  "desktopStepPhone": "手机",
   "desktopStepStart": "开始",
   "desktopScanTitle": "这台电脑上的 Agent",
   "desktopScanText": "找到的都能直接用，也能和手机上的一起干活",
@@ -97,9 +94,7 @@
   "desktopCanInstall": "可以装上",
   "desktopSignIn": "登录",
   "desktopNext": "下一步",
-  "desktopSkip": "跳过",
   "desktopStart": "开始",
-  "desktopPhoneTitle": "连上手机",
   "desktopReadyTitle": "准备好了",
   "desktopReadyText": "以后在「设备」里连手机",
   "desktopReadyAgents": "{count} 个 Agent 可用",
@@ -107,14 +102,6 @@
     "placeholders": {
       "count": {
         "type": "int"
-      }
-    }
-  },
-  "desktopReadyPhone": "已连上 {name}",
-  "@desktopReadyPhone": {
-    "placeholders": {
-      "name": {
-        "type": "String"
       }
     }
   },
@@ -196,8 +183,6 @@
   "desktopReopenWizardHint": "再次检查本机 Agent、桌面偏好与手机配对",
   "desktopPrefsTitle": "按你的习惯配置桌面端",
   "desktopPrefsText": "现在就能即时预览外观与后台习惯，之后随时可在设置里调整。",
-  "desktopPrefsAutoUpdate": "自动检查桌面端更新",
-  "desktopPrefsAutoUpdateHint": "每天静默检查新版本，支持应用内一键下载并无感覆盖升级",
   "desktopScanSummaryReady": "{count} 个已就绪",
   "@desktopScanSummaryReady": {
     "placeholders": {
@@ -222,32 +207,9 @@
       }
     }
   },
-  "desktopPhoneStepsTitle": "三步完成配对",
-  "desktopPhoneStep1": "打开手机端 DSH Go，进入「设备」页",
-  "desktopPhoneStep2": "点右上角扫码，对准左侧二维码",
-  "desktopPhoneStep3": "同一局域网即扫即连；如需外出跨网，可在「设备」开启自建中继或 DSH Remote",
-  "desktopFirewallAllowed": "已放行局域网入站连接",
   "desktopReadyCardAgents": "本机 Agent",
   "desktopReadyCardAgentsNone": "随时可在 Agent 页一键安装",
   "desktopReadyCardDesktop": "桌面偏好",
-  "desktopReadyCardPhone": "手机配对",
-  "desktopReadyCardPhoneLater": "稍后可在设备页扫码",
-  "desktopUpdateAvailablePill": "发现新版本 {version}",
-  "@desktopUpdateAvailablePill": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "desktopUpdateReadyPill": "新版本 {version} 已就绪",
-  "@desktopUpdateReadyPill": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "desktopCrossNetworkSection": "跨网连接",
   "desktopRelayTitle": "自建中继",
   "desktopRelayNoLoginBadge": "免登录",

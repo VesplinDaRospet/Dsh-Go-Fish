@@ -13,10 +13,12 @@ import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../pets/pet_pack_validator.dart' show PetArchive, PetValidationException, decodePetJson, petArchiveByteCap;
-import '../workshop/workshop_export.dart';
-import '../workshop/workshop_models.dart';
-import '../workshop/workshop_receipt.dart';
+import 'archive/pet_archive.dart' show PetArchive;
+import 'archive/pet_json.dart' show decodePetJson;
+import 'archive/validation.dart' show PetValidationException, petArchiveByteCap;
+import 'theme_support/workshop_export.dart';
+import 'theme_support/workshop_models.dart';
+import 'theme_support/workshop_receipt.dart';
 import 'theme_pack.dart';
 import 'theme_pack_validator.dart';
 
@@ -44,11 +46,12 @@ class ThemeImportException implements Exception {
 final _plainThemeFolderId = RegExp(r'^user-[a-z0-9]+(?:-[a-z0-9]+)*$');
 final _backupThemeName = RegExp(r'^\.old-(\d+)-(user-[a-z0-9-]+)$');
 
-final themeLibraryProvider = Provider<ThemeLibrary>(
-  (ref) => ThemeLibrary(
-    () async => Directory('${(await getApplicationSupportDirectory()).path}/themes'),
-  ),
-);
+/// Where local theme packs live, shared by the running library and the
+/// bundled-default installer.
+Future<Directory> themeLibraryRoot() async =>
+    Directory('${(await getApplicationSupportDirectory()).path}/themes');
+
+final themeLibraryProvider = Provider<ThemeLibrary>((ref) => ThemeLibrary(themeLibraryRoot));
 
 final userThemesProvider = FutureProvider<List<ThemePack>>(
   (ref) => ref.watch(themeLibraryProvider).list(),

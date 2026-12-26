@@ -345,7 +345,8 @@ void main() {
     test('share sends the ZIP to the share sheet', () async {
       expect(await exporter.share(onStep: steps.add), isTrue);
       final params = shared.single;
-      expect(params.files!.single.name, 'dsh-go-diagnostics-20261024-153012.zip');
+      // XFile.name follows the native path separator; fileNameOverrides carries the share-sheet name.
+      expect(params.files!.single.path.split(RegExp(r'[\\/]')).last, 'dsh-go-diagnostics-20261024-153012.zip');
       expect(params.files!.single.mimeType, 'application/zip');
       expect(params.fileNameOverrides, ['dsh-go-diagnostics-20261024-153012.zip']);
       expect(steps.last, DiagnosticsStep.sharing);

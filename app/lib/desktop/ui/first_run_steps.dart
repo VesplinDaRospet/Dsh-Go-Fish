@@ -1,10 +1,8 @@
-// Steps 2–4 of the desktop setup wizard: visual theme & desktop habits, two-column
-// phone pairing + Windows Firewall card, and the ready receipt summary.
+// Steps 2–3 of the desktop setup wizard: visual theme & desktop habits, then
+// the ready receipt summary. Phone pairing is available later in Devices.
 
 import 'dart:async';
-import 'dart:io' show Platform;
-
-import 'package:dsh_client/dsh_client.dart' show AgentBackendInfo, GatewayDevice;
+import 'package:dsh_client/dsh_client.dart' show AgentBackendInfo;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +10,6 @@ import '../../l10n/l10n.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_known_state.dart' show acpDshBackendId;
 import '../../state/settings_state.dart';
-import '../../state/update_state.dart';
 import '../../ui/common/fluid_bits.dart' show DrawnCheck;
 import '../../ui/common/status_dot.dart' show StatusTone;
 import '../../ui/remote/agent_settings_page.dart' show agentBackendStatus;
@@ -20,9 +17,7 @@ import '../../ui/theme/app_icons.dart';
 import '../../ui/theme/theme.dart';
 import '../dsh_presence.dart';
 import '../window.dart';
-import '../windows_firewall.dart';
 import 'desktop_bits.dart';
-import 'pair_card.dart';
 
 ButtonStyle desktopWizardPrimaryButton(ThemeData theme) => FilledButton.styleFrom(
   minimumSize: const Size(112, 42),
@@ -69,8 +64,6 @@ class DesktopSetupPrefsStep extends ConsumerWidget {
     final theme = Theme.of(context);
     final hairline = DshSurfaces.of(context).card.hairline;
     final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
-    final canCheckUpdates = ref.watch(appUpdateProvider.select((u) => u.loaded && u.checkable));
-    final autoUpdate = ref.watch(appUpdateProvider.select((u) => u.autoCheck));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,17 +139,6 @@ class DesktopSetupPrefsStep extends ConsumerWidget {
                     onChanged: (v) => unawaited(DesktopWindow.instance.setCloseToTray(v)),
                   ),
                 ),
-                if (canCheckUpdates) ...[
-                  Divider(height: 1, thickness: 0.5, indent: 16, endIndent: 16, color: hairline),
-                  _HabitToggleRow(
-                    key: const ValueKey('wizard-auto-update'),
-                    icon: AppIcons.autoUpdate,
-                    title: l10n.desktopPrefsAutoUpdate,
-                    subtitle: l10n.desktopPrefsAutoUpdateHint,
-                    value: autoUpdate,
-                    onChanged: (v) => unawaited(ref.read(appUpdateProvider.notifier).setAutoCheck(v)),
-                  ),
-                ],
               ],
             ),
           ),
@@ -450,314 +432,10 @@ class _HabitToggleRow extends StatelessWidget {
     );
   }
 }
-
-/// Step 3: two-column QR pairing card + guided steps + interactive Windows Firewall allow card.
-class DesktopSetupPhoneStep extends ConsumerStatefulWidget {
-  const DesktopSetupPhoneStep({
-    super.key,
-    required this.onArrived,
-    required this.onBack,
-    required this.onNext,
-    required this.phone,
-  });
-
-  final ValueChanged<GatewayDevice> onArrived;
-  final VoidCallback onBack;
-  final VoidCallback onNext;
-  final GatewayDevice? phone;
-
-  @override
-  ConsumerState<DesktopSetupPhoneStep> createState() => _DesktopSetupPhoneStepState();
-}
-
-class _DesktopSetupPhoneStepState extends ConsumerState<DesktopSetupPhoneStep> {
-  bool _allowingFirewall = false;
-  WindowsFirewallResult? _firewallResult;
-
-  Future<void> _allowFirewall() async {
-    if (_allowingFirewall) return;
-    setState(() => _allowingFirewall = true);
-    final res = await ref.read(windowsFirewallProvider).allowHost();
-    if (!mounted) return;
-    setState(() {
-      _allowingFirewall = false;
-      _firewallResult = res;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    final hairline = DshSurfaces.of(context).card.hairline;
-
-    final qrPanel = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: desktopWell(context),
-        shape: RoundedSuperellipseBorder(
-          borderRadius: AppShape.radiusMd,
-          side: BorderSide(color: hairline, width: 0.5),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: SizedBox(width: 212, child: PairCard(size: 212, onArrived: widget.onArrived)),
-      ),
-    );
-
-    final guideAndFirewall = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: desktopWell(context),
-            shape: RoundedSuperellipseBorder(
-              borderRadius: AppShape.radiusMd,
-              side: BorderSide(color: hairline, width: 0.5),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.desktopPhoneStepsTitle,
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 10),
-                _NumberedHint(number: '1', text: l10n.desktopPhoneStep1),
-                const SizedBox(height: 8),
-                _NumberedHint(number: '2', text: l10n.desktopPhoneStep2),
-                const SizedBox(height: 8),
-                _NumberedHint(number: '3', text: l10n.desktopPhoneStep3),
-              ],
-            ),
-          ),
-        ),
-        if (Platform.isWindows) ...[
-          const SizedBox(height: 12),
-          _FirewallQuickCard(
-            allowing: _allowingFirewall,
-            result: _firewallResult,
-            onAllow: _allowFirewall,
-          ),
-        ],
-        if (widget.phone != null) ...[
-          const SizedBox(height: 12),
-          DecoratedBox(
-            decoration: ShapeDecoration(
-              color: colors.successContainer,
-              shape: Squircle.border(AppShape.md),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  DrawnCheck(size: 16, color: colors.onSuccessContainer),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      l10n.desktopReadyPhone(widget.phone!.name),
-                      style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DesktopWizardHeading(title: l10n.desktopPhoneTitle, text: l10n.desktopPairHint),
-        const SizedBox(height: 18),
-        LayoutBuilder(
-          builder: (context, box) {
-            if (box.maxWidth >= 520) {
-              return IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    qrPanel,
-                    const SizedBox(width: 18),
-                    Expanded(child: guideAndFirewall),
-                  ],
-                ),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(child: qrPanel),
-                const SizedBox(height: 14),
-                guideAndFirewall,
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 22),
-        Row(
-          children: [
-            TextButton.icon(
-              style: desktopWizardSecondaryButton(theme),
-              onPressed: widget.onBack,
-              icon: const Icon(AppIcons.back, size: 16),
-              label: Text(l10n.desktopBack),
-            ),
-            const Spacer(),
-            if (widget.phone == null)
-              TextButton(
-                style: desktopWizardSecondaryButton(theme),
-                onPressed: widget.onNext,
-                child: Text(l10n.desktopSkip),
-              ),
-            const SizedBox(width: 8),
-            FilledButton(
-              style: desktopWizardPrimaryButton(theme),
-              onPressed: widget.onNext,
-              child: Text(l10n.desktopNext),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _NumberedHint extends StatelessWidget {
-  const _NumberedHint({required this.number, required this.text});
-
-  final String number;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 20,
-          height: 20,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            number,
-            style: AppType.tabular(
-              theme.textTheme.labelSmall!.copyWith(color: scheme.primary, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FirewallQuickCard extends StatelessWidget {
-  const _FirewallQuickCard({required this.allowing, required this.result, required this.onAllow});
-
-  final bool allowing;
-  final WindowsFirewallResult? result;
-  final VoidCallback onAllow;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    final hairline = DshSurfaces.of(context).card.hairline;
-    final allowed = result?.isAllowed == true;
-
-    final String note;
-    if (allowed) {
-      note = l10n.desktopFirewallAllowed;
-    } else if (result?.isCancelled == true) {
-      note = l10n.desktopFirewallCancelled;
-    } else if (result != null && result!.outcome == WindowsFirewallOutcome.failed) {
-      note = l10n.desktopFirewallFailed;
-    } else {
-      note = l10n.desktopFirewallMissingBody;
-    }
-
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: allowed ? colors.successContainer.withValues(alpha: 0.65) : desktopWell(context),
-        shape: RoundedSuperellipseBorder(
-          borderRadius: AppShape.radiusMd,
-          side: BorderSide(color: allowed ? colors.success.withValues(alpha: 0.35) : hairline, width: 0.6),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  allowed ? AppIcons.verified : AppIcons.permissions,
-                  size: 17,
-                  color: allowed ? colors.success : theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l10n.desktopFirewallMissingTitle,
-                    style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              note,
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary, height: 1.4),
-            ),
-            if (!allowed) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                key: const ValueKey('wizard-allow-firewall'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  visualDensity: VisualDensity.compact,
-                  textStyle: theme.textTheme.labelMedium,
-                ),
-                onPressed: allowing ? null : onAllow,
-                icon: allowing
-                    ? const SizedBox.square(dimension: 13, child: CircularProgressIndicator(strokeWidth: 1.8))
-                    : const Icon(AppIcons.verified, size: 15),
-                label: Text(allowing ? l10n.desktopFirewallAllowing : l10n.desktopFirewallMissingAction),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Step 4: celebratory ready receipt summarizing local agents, desktop habits, and paired phone.
+/// Step 3: ready receipt summarizing local agents and desktop habits.
 class DesktopSetupReadyStep extends ConsumerWidget {
-  const DesktopSetupReadyStep({super.key, required this.phone, required this.onBack, required this.onStart});
+  const DesktopSetupReadyStep({super.key, required this.onBack, required this.onStart});
 
-  final GatewayDevice? phone;
   final VoidCallback onBack;
   final VoidCallback onStart;
 
@@ -775,8 +453,6 @@ class DesktopSetupReadyStep extends ConsumerWidget {
             .where((b) => (!hideAcpDsh || b.id != acpDshBackendId) && agentBackendStatus(l10n, b).$1 == StatusTone.ok)
             .length;
     final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
-    final canCheckUpdates = ref.watch(appUpdateProvider.select((u) => u.loaded && u.checkable));
-    final autoUpdate = ref.watch(appUpdateProvider.select((u) => u.autoCheck));
 
     final themeLabel = switch (themeMode) {
       ThemeMode.light => l10n.commonLight,
@@ -786,13 +462,9 @@ class DesktopSetupReadyStep extends ConsumerWidget {
     final habitsText = [
       themeLabel,
       if (DesktopWindow.instance.autoStart.value) l10n.desktopAutoStart,
-      if (canCheckUpdates && autoUpdate) l10n.desktopPrefsAutoUpdate,
     ].join(' · ');
 
-    final said = [
-      if (readyCount > 0) l10n.desktopReadyAgents(readyCount),
-      if (phone != null) l10n.desktopReadyPhone(phone!.name),
-    ].join(' · ');
+    final said = readyCount > 0 ? l10n.desktopReadyAgents(readyCount) : '';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -837,13 +509,6 @@ class DesktopSetupReadyStep extends ConsumerWidget {
                   icon: AppIcons.theme,
                   label: l10n.desktopReadyCardDesktop,
                   value: habitsText,
-                ),
-              ),
-              Expanded(
-                child: _ReceiptCard(
-                  icon: AppIcons.thisPhone,
-                  label: l10n.desktopReadyCardPhone,
-                  value: phone != null ? phone!.name : l10n.desktopReadyCardPhoneLater,
                 ),
               ),
             ],

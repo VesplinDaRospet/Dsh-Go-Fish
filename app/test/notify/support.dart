@@ -133,8 +133,6 @@ class FakeNotifyChannel extends NotifyChannel {
     return true;
   }
 
-  @override
-  Future<void> refreshLive(LivePush push) => live(push);
 
   @override
   Future<void> refreshChannels({String? locale}) async => refreshedChannels.add(locale);

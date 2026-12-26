@@ -6,7 +6,7 @@
   "performanceAutoHint": "기기에 맞춰 기본 효과를 조절해요",
   "performanceFullHint": "블러와 애니메이션을 모두 유지해요",
   "performanceLightHint": "상시 효과와 리소스 사용을 줄여요",
-  "performanceChoiceHint": "직접 선택한 펫과 엔진 설정이 우선 적용돼요",
+  "performanceChoiceHint": "직접 선택한 엔진 설정이 우선 적용돼요",
   "performanceCooling": "발열을 낮추기 위해 효과를 줄이고 있어요. 온도가 내려가면 복구돼요",
   "performanceEffects": "인터페이스 효과",
   "performanceBlur": "글래스 블러",

@@ -16,7 +16,6 @@ import '../../desktop/platform.dart';
 import '../../state/settings_state.dart';
 import '../common/progressive_blur.dart';
 import '../common/ui_trace.dart';
-import '../pets/pet_perch.dart';
 import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
 import '../theme/theme.dart';
 import 'chat_header.dart';
@@ -306,9 +305,7 @@ class PaletteSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PetCover(
-      active: active,
-      child: AnimatedSwitcher(
+    return AnimatedSwitcher(
         duration: AppMotion.of(context, AppMotion.quick),
         switchInCurve: AppMotion.enter,
         switchOutCurve: AppMotion.exit,
@@ -321,8 +318,7 @@ class PaletteSwitcher extends StatelessWidget {
           ),
         ),
         child: child,
-      ),
-    );
+      );
   }
 }
 

@@ -6,7 +6,7 @@
   "performanceAutoHint": "Подбирает эффекты по умолчанию под устройство",
   "performanceFullHint": "Сохранить размытие и анимации",
   "performanceLightHint": "Снизить постоянные эффекты и нагрузку",
-  "performanceChoiceHint": "Ваши ручные настройки питомца и движка имеют приоритет",
+  "performanceChoiceHint": "Ваши ручные настройки движка имеют приоритет",
   "performanceCooling": "Эффекты снижены до охлаждения устройства",
   "performanceEffects": "Эффекты интерфейса",
   "performanceBlur": "Размытие стекла",

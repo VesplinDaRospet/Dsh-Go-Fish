@@ -172,7 +172,7 @@ begin
       'try { [IO.File]::WriteAllText((Join-Path $hostDir ''stop''), '''') } catch {}; ' +
       'try { $h = (Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json).current.hash } catch { $h = $null }; ' +
       'if ($h -match ''^[0-9a-f]{16}$'') { ' +
-        '$entry = Join-Path $hostDir (''versions\'' + $h + ''\bin\dsh-go-agents.js''); ' +
+        '$entry = Join-Path $hostDir (''versions\'' + $h + ''\bin\dsh-fish-shell.js''); ' +
         'if (Test-Path -LiteralPath $entry) { ' +
           'try { ' +
             '$psi = New-Object Diagnostics.ProcessStartInfo; ' +

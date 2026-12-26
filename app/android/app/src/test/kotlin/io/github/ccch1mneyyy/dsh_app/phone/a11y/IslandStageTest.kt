@@ -1,7 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app.phone.a11y
 
 import android.view.Gravity
-import io.github.ccch1mneyyy.dsh_app.pet.SafeArea
+import io.github.ccch1mneyyy.dsh_app.overlay.SafeArea
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

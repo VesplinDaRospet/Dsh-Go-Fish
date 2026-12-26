@@ -25,11 +25,11 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import io.github.ccch1mneyyy.dsh_app.R
-import io.github.ccch1mneyyy.dsh_app.pet.Dock
-import io.github.ccch1mneyyy.dsh_app.pet.EdgeSnap
-import io.github.ccch1mneyyy.dsh_app.pet.SafeArea
-import io.github.ccch1mneyyy.dsh_app.pet.Side
-import io.github.ccch1mneyyy.dsh_app.pet.WindowPos
+import io.github.ccch1mneyyy.dsh_app.overlay.Dock
+import io.github.ccch1mneyyy.dsh_app.overlay.EdgeSnap
+import io.github.ccch1mneyyy.dsh_app.overlay.SafeArea
+import io.github.ccch1mneyyy.dsh_app.overlay.Side
+import io.github.ccch1mneyyy.dsh_app.overlay.WindowPos
 import kotlin.math.abs
 import kotlin.math.roundToInt
 

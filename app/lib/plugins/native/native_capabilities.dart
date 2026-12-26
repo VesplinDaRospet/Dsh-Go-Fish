@@ -27,7 +27,7 @@ import '../../state/hosts_state.dart';
 import '../../state/root_state.dart';
 import '../../state/sessions_state.dart';
 import '../../ui_config/ui_config_ignores.dart' show uiHostKey;
-import '../../update/version.dart' show AppVersion;
+import '../../state/app_version.dart' show AppVersion;
 import 'native_model.dart';
 import 'native_platform.dart';
 import 'native_file_platform.dart';

@@ -48,9 +48,6 @@ void main() {
       expect(home.listSync(recursive: true).where((f) => f.path.contains('incoming')), isEmpty);
 
       expect((await link.start(package.hash)).build, package.hash);
-      final channel = AgentChannel(() => link.connection!.connectWebSocket(agentBackendsChannelPath));
-      expect((await channel.settings()).maxLive, greaterThan(0));
-      await channel.dispose();
 
       final other = AgentHostLink(() async => computer);
       final scripts = computer.scripts;
@@ -87,7 +84,7 @@ void main() {
     });
 
     test('a host that cannot start says why', () async {
-      final broken = {...package.files, 'lib/server.js': utf8.encode('${utf8.decode(package.files['lib/server.js']!)}\nthrow new Error("broken here");\n')};
+      final broken = {...package.files, 'lib/shell-host.js': utf8.encode('${utf8.decode(package.files['lib/shell-host.js']!)}\nthrow new Error("broken here");\n')};
       await expectLater(
         link.install(AgentHostPackage(id: '2.0.0+5', files: broken)),
         throwsA(isA<AgentHostException>().having((e) => e.detail, 'detail', contains('broken here'))),

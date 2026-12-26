@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dsh_app/media/gallery.dart';
+import 'package:dsh_app/desktop/platform.dart' show debugDesktop;
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/ui/chat/widgets/image_actions.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
@@ -209,6 +210,16 @@ void main() {
           await tester.pumpAndSettle(const Duration(seconds: 5));
         });
       }
+
+      testWidgets('windows desktop: saved names Downloads, not Photos', (tester) async {
+        debugDesktop = true;
+        addTearDown(() => debugDesktop = false);
+        _mockMedia((_) async => r'C:\Users\Alice\Downloads\a.png');
+        expect(await save(tester, 'windows'), isTrue);
+        expect(find.text('已存到 下载/a.png'), findsOneWidget);
+        expect(find.text('已保存到相册'), findsNothing);
+        await tester.pumpAndSettle(const Duration(seconds: 3));
+      });
 
       testWidgets('ohos: backing out of the album window reads as nothing, neither failed nor saved', (tester) async {
         _mockMedia((_) async => throw PlatformException(code: 'cancelled', message: '保存图片已取消。'));

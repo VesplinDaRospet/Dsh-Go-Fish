@@ -134,7 +134,7 @@ class LocalHost {
   String? get program => _started?.program ?? _discoveredProgram ?? place.bundledNode;
 
   String _entry(AgentHostInstalled installed) =>
-      '${place.root.path}/host/versions/${installed.hash}/bin/dsh-go-agents.js';
+      '${place.root.path}/host/versions/${installed.hash}/bin/dsh-fish-shell.js';
 
   /// A running host, installed and started first when there is none, and brought up to the
   /// version this app carries (it takes over itself once no agent works).
@@ -304,7 +304,7 @@ class LocalHost {
       await file.writeAsBytes(value);
     }
     await _node(node, [
-      '${target.path}/bin/dsh-go-agents.js',
+      '${target.path}/bin/dsh-fish-shell.js',
       'update',
       '--id',
       package.id,
@@ -541,27 +541,42 @@ class LocalComputerController extends ThisComputerController {
         // The SSE watch sends the current gateway state immediately as its first event.
         final epoch = _ups;
         _startRemoteWatch(connection, round, epoch);
-        await watchGateway(
-          connection,
-          (next) {
-            if (!_current(round)) return;
-            announced = true;
-            state = ThisComputer(
-              phase: ThisComputerPhase.ready,
-              gateway: next,
-              remoteAccount: _remoteAccount,
-              hostEpoch: epoch,
-            );
-          },
-          onCancel: (cancel) {
-            if (_current(round)) {
-              _cancelWatch = cancel;
-            } else {
-              cancel();
-            }
-          },
-        );
-        if (!announced) throw const HttpException('watch closed before initial state');
+        try {
+          await watchGateway(
+            connection,
+            (next) {
+              if (!_current(round)) return;
+              announced = true;
+              state = ThisComputer(
+                phase: ThisComputerPhase.ready,
+                gateway: next,
+                remoteAccount: _remoteAccount,
+                hostEpoch: epoch,
+              );
+            },
+            onCancel: (cancel) {
+              if (_current(round)) {
+                _cancelWatch = cancel;
+              } else {
+                cancel();
+              }
+            },
+          );
+          if (!announced) throw const HttpException('watch closed before initial state');
+        } on HttpException catch (error) {
+          // The Fish host retired Gateway/Hive and answers its legacy watch route with 410.
+          // Only then identify the slim protocol and use its authenticated ping as liveness.
+          // Legacy hosts never see an extra request, so their SSE watch behavior is unchanged.
+          if (error.message != 'watch answered 410' || !await _isFishShellHost(connection)) rethrow;
+          if (!_current(round) || !identical(_connection, connection)) return;
+          announced = true;
+          state = ThisComputer(
+            phase: ThisComputerPhase.ready,
+            remoteAccount: _remoteAccount,
+            hostEpoch: epoch,
+          );
+          await _watchFishShellHost(connection);
+        }
       } on Object catch (error) {
         if (!_current(round)) return;
         // Before the first answer the person is told; after it the host may only be restarting.
@@ -579,6 +594,29 @@ class LocalComputerController extends ThisComputerController {
       if (_placed.isCompleted) _placed = Completer<AgentHostPlace>();
       state = const ThisComputer();
       await Future<void>.delayed(ref.read(localComputerRetryProvider));
+    }
+  }
+
+  /// Whether the running host speaks the Fish-only protocol (no Gateway/Hive routes).
+  Future<bool> _isFishShellHost(DshConnection connection) async {
+    try {
+      final response = await connection.get('/', timeout: const Duration(seconds: 5));
+      if (response.statusCode != 200) return false;
+      final info = jsonDecode(response.text);
+      return info is Map && (info['slim'] == true || info['shell'] == 'dsh-fish-shell');
+    } on Object {
+      return false;
+    }
+  }
+
+  /// A Fish host stays ready while it answers pings. Losing it ends the watch so the
+  /// normal loop finds/starts it again; the Remote account stream runs alongside.
+  Future<void> _watchFishShellHost(DshConnection connection) async {
+    while (_current(_round) && identical(_connection, connection)) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!_current(_round) || !identical(_connection, connection)) return;
+      await connection.agentHostPing(timeout: const Duration(seconds: 2));
+      if (!_current(_round) || !identical(_connection, connection)) return;
     }
   }
 

@@ -1,9 +1,6 @@
 // What teaches the model to write visual replies: the dsh-go-visual skill
-// (assets/skills/dsh-go-visual/) and the short always-on 「可视化回复」 section
-// that GuestSetup.kt, EngineChannel.swift and RuntimeController.ets each write
-// into AGENTS.md. A model copies the cards it is shown, so every ```dsh-ui
-// card in them must parse with no issue at all; the three hand-kept copies of
-// the section must say the same thing and send the model to the skill.
+// (assets/skills/dsh-go-visual/) and its references. A model copies the cards
+// it is shown, so every ```dsh-ui card must parse with no issue at all.
 
 import 'dart:convert';
 import 'dart:io';
@@ -13,9 +10,6 @@ import 'package:dsh_app/ui_config/ui_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _skillDir = 'assets/skills/dsh-go-visual';
-const _kotlin = 'android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/GuestSetup.kt';
-const _swift = 'ios/Runner/EngineChannel.swift';
-const _arkts = 'ohos/entry/src/main/ets/runtime/RuntimeController.ets';
 
 final _card = RegExp(r'^```dsh-ui\r?\n([\s\S]*?)\r?\n```\s*$', multiLine: true);
 
@@ -43,54 +37,6 @@ int _expectCleanCards(String text, String where) {
     expect(keys.indexOf('type'), lessThanOrEqualTo(keys.contains('v') ? 1 : 0), reason: at);
   }
   return count;
-}
-
-/// The text of the zh section in each platform file, as lines.
-List<String> _kotlinSection(String name) {
-  final source = File(_kotlin).readAsStringSync();
-  final start = source.indexOf('private val $name = ');
-  final end = source.indexOf('.trimMargin()', start);
-  expect(start, greaterThanOrEqualTo(0), reason: name);
-  // `|text`, with the string's own quotes around the first and last lines.
-  final margin = RegExp(r'^\s*(?:""")?\s*\|(.*?)(?:"""\)?)?$');
-  return _trimBlank([
-    for (final line in source.substring(start, end).split('\n'))
-      if (margin.firstMatch(line) case final m?) m.group(1)!,
-  ]);
-}
-
-List<String> _swiftSection() {
-  final lines = File(_swift).readAsStringSync().split('\n');
-  final open = lines.indexWhere((l) => l.trim() == 'if visualReplies {') + 1;
-  expect(lines[open].trim(), 'text += """');
-  final close = lines.indexWhere((l) => l.trim() == '"""', open + 1);
-  final indent = lines[close].indexOf('"""');
-  return _trimBlank([
-    for (final line in lines.sublist(open + 1, close)) line.length <= indent ? line.trim() : line.substring(indent),
-  ]);
-}
-
-List<String> _arktsSection() {
-  final source = File(_arkts).readAsStringSync();
-  final start = source.indexOf('if (visual) text += ');
-  final end = source.indexOf(';\n', start);
-  final literal = RegExp(r"'((?:[^'\\]|\\.)*)'");
-  final text = [
-    for (final m in literal.allMatches(source.substring(start, end)))
-      m.group(1)!.replaceAllMapped(RegExp(r'\\(.)'), (e) => e.group(1) == 'n' ? '\n' : e.group(1)!),
-  ].join();
-  return _trimBlank(text.split('\n'));
-}
-
-List<String> _trimBlank(List<String> lines) {
-  final out = [...lines];
-  while (out.isNotEmpty && out.first.trim().isEmpty) {
-    out.removeAt(0);
-  }
-  while (out.isNotEmpty && out.last.trim().isEmpty) {
-    out.removeLast();
-  }
-  return out;
 }
 
 void main() {
@@ -145,25 +91,4 @@ void main() {
     });
   });
 
-  group('the always-on section', () {
-    test('is the same on Android, iOS and HarmonyOS', () {
-      final kotlin = _kotlinSection('DSH_UI_SECTION');
-      expect(kotlin.first, '## 可视化回复（dsh-ui）');
-      expect(_swiftSection(), kotlin);
-      expect(_arktsSection(), kotlin);
-    });
-
-    test('stays short, sends the model to the skill and its example parses', () {
-      for (final (name, lines) in [
-        ('DSH_UI_SECTION', _kotlinSection('DSH_UI_SECTION')),
-        ('DSH_UI_SECTION_EN', _kotlinSection('DSH_UI_SECTION_EN')),
-      ]) {
-        final text = lines.join('\n');
-        expect(text, contains('`dsh-go-visual`'), reason: name);
-        expect(_expectCleanCards(text, name), 1, reason: name);
-        // Sent with every request: the full manual lives in the skill.
-        expect(text.length, lessThan(name.endsWith('EN') ? 3200 : 1600), reason: '$name: ${text.length}');
-      }
-    });
-  });
 }

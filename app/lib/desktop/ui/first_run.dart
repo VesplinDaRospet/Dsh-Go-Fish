@@ -1,6 +1,6 @@
-// The desktop setup wizard: discovers local/WSL agents in real time, lets you preview
-// theme & background habits, pairs your phone (with optional Windows Firewall allow),
-// and confirms everything in one calm glass card.
+// The three-step desktop setup wizard: discovers local/WSL agents, previews
+// theme & background habits, and confirms everything before starting.
+// Phone pairing stays available later in Devices, outside first run.
 
 import 'dart:async';
 
@@ -40,10 +40,9 @@ class DesktopFirstRun extends ConsumerStatefulWidget {
 }
 
 class _DesktopFirstRunState extends ConsumerState<DesktopFirstRun> {
-  static const _stepCount = 4;
+  static const _stepCount = 3;
   int _step = 0;
   bool _forward = true;
-  GatewayDevice? _phone;
 
   void _go(int step) {
     final target = step.clamp(0, _stepCount - 1);
@@ -62,17 +61,9 @@ class _DesktopFirstRunState extends ConsumerState<DesktopFirstRun> {
     final page = switch (_step) {
       0 => _Scan(key: const ValueKey(0), onNext: () => _go(1)),
       1 => DesktopSetupPrefsStep(key: const ValueKey(1), onBack: () => _go(0), onNext: () => _go(2)),
-      2 => DesktopSetupPhoneStep(
-        key: const ValueKey(2),
-        onArrived: (device) => setState(() => _phone = device),
-        onBack: () => _go(1),
-        onNext: () => _go(3),
-        phone: _phone,
-      ),
       _ => DesktopSetupReadyStep(
-        key: const ValueKey(3),
-        phone: _phone,
-        onBack: () => _go(2),
+        key: const ValueKey(2),
+        onBack: () => _go(1),
         onStart: widget.onDone,
       ),
     };
@@ -154,7 +145,6 @@ class _DesktopFirstRunState extends ConsumerState<DesktopFirstRun> {
                                 labels: [
                                   l10n.desktopStepComputer,
                                   l10n.desktopStepPrefs,
-                                  l10n.desktopStepPhone,
                                   l10n.desktopStepStart,
                                 ],
                                 onSelect: _go,
@@ -248,7 +238,7 @@ class _AmbientGlow extends StatelessWidget {
   }
 }
 
-/// Four connected step tracks with completed checkmarks; past steps can be tapped directly.
+/// Three connected step tracks with completed checkmarks; past steps can be tapped directly.
 class _Steps extends StatelessWidget {
   const _Steps({required this.step, required this.labels, required this.onSelect});
 

@@ -3,7 +3,5 @@
   "desktopWindowTrayOpen": "打开",
   "desktopWindowTrayPair": "配对手机",
   "desktopWindowTrayQuit": "退出",
-  "desktopWindowTraySoftwareRender": "使用软件渲染重启",
-  "desktopWindowTrayTip": "DSH Go",
-  "desktopWindowTrayCheckUpdate": "检查更新"
+  "desktopWindowTraySoftwareRender": "使用软件渲染重启"
 }

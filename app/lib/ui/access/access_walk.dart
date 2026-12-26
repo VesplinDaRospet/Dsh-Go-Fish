@@ -279,15 +279,13 @@ class _AccessWalkState extends ConsumerState<AccessWalk> {
       _ => (l10n.accessTurnOn, () => unawaited(_go(item))),
     };
     final skip = (l10n.accessSkip, () => _skip(item));
-    final secondary = <(String, VoidCallback?)>[
-      if (item.vendor && tries > 0)
-        (l10n.accessOpenAgain, () => unawaited(_go(item)))
-      else if (restricted != null)
-        (l10n.accessRestrictedHelp, () => _push(const RestrictedSettingsGuidePage()))
-      else if (item == AccessItem.overlay && tries > 0 && (readings.sdk ?? 33) >= 33 && !readings.overlayBlocked)
-        (l10n.accessOverlayGreyed, () => _push(const RestrictedSettingsGuidePage(target: RestrictedTarget.overlay))),
-      skip,
-    ];
+    final secondary = <(String, VoidCallback?)>[];
+    if (item.vendor && tries > 0) {
+      secondary.add((l10n.accessOpenAgain, () => unawaited(_go(item))));
+    } else if (restricted == 2) {
+      secondary.add((l10n.accessRestrictedHelp, () => _push(const RestrictedSettingsGuidePage())));
+    }
+    secondary.add(skip);
 
     final textScaler = MediaQuery.textScalerOf(context);
     return OnboardingScaffold(

@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show FontLoader;
 
 import '../../../l10n/l10n.dart';
-import '../../../pets/pet_name_alias.dart';
+import '../../../themes/archive/pet_name_alias.dart';
 import '../../../themes/theme_library.dart';
 import '../../../themes/theme_pack.dart';
 import '../../../themes/theme_pack_validator.dart';

@@ -1,6 +1,5 @@
-// First-launch & post-upgrade anti-piracy notice: lists the only official
-// download channels (GitHub repository and go.chimneys.ai) alongside the
-// author's own profiles, and warns against third-party downloads or repacks.
+// Fork introduction shown on first launch and after upgrades: what DSH Go Fish
+// changes, the original author's channels and profiles, and this fork's source.
 
 import 'dart:async';
 
@@ -10,16 +9,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/app_info.dart';
-import '../../state/star_prompt.dart' show starLinkOpenerProvider;
+import 'package:url_launcher/url_launcher.dart';
 import '../common/fade_in.dart';
 import '../settings/settings_widgets.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'onboarding_scaffold.dart';
 
-/// Full-screen official-channels and anti-tampering notice shown once on fresh
-/// installs (right after the welcome screen) and once to existing users on
-/// their first launch after upgrading.
+/// Fork introduction shown on fresh installs and after upgrades. It explains
+/// what this branch changes, credits the original author and links our source.
 class OfficialChannelsPage extends ConsumerWidget {
   const OfficialChannelsPage({super.key, required this.onContinue});
 
@@ -28,7 +26,7 @@ class OfficialChannelsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final colors = DshColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return OnboardingScaffold(
       showRuntime: false,
       children: [
@@ -36,9 +34,9 @@ class OfficialChannelsPage extends ConsumerWidget {
         FadeSlideIn(
           index: 0,
           child: OnboardingHeader(
-            icon: AppIcons.securityWarning,
-            iconBackground: colors.warningContainer,
-            iconColor: colors.onWarningContainer,
+            icon: AppIcons.info,
+            iconBackground: scheme.primaryContainer,
+            iconColor: scheme.onPrimaryContainer,
             title: l10n.shellOfficialChannelsTitle,
             message: l10n.shellOfficialChannelsMessage,
           ),
@@ -103,10 +101,28 @@ class OfficialChannelsPage extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        FadeSlideIn(
+          index: 3,
+          child: SettingsSection(
+            margin: EdgeInsets.zero,
+            title: l10n.shellForkRepositorySection,
+            children: [
+              _channelTile(
+                context,
+                ref,
+                key: 'official-channel-fork-repository',
+                title: 'GitHub',
+                subtitle: AppInfo.forkRepo,
+                url: AppInfo.forkRepoUrl,
+              ),
+            ],
+          ),
+        ),
         const Spacer(flex: 2),
         const SizedBox(height: 20),
         FadeSlideIn(
-          index: 3,
+          index: 4,
           child: FilledButton(
             key: const ValueKey('official-channels-continue'),
             onPressed: onContinue,
@@ -139,7 +155,7 @@ class OfficialChannelsPage extends ConsumerWidget {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      if (await ref.read(starLinkOpenerProvider)(url)) return;
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
     } catch (_) {
       // Fall back to copying the URL when no browser can open it.
     }

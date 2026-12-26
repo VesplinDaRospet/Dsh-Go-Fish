@@ -7,11 +7,9 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:dsh_client/dsh_client.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../state/hosts_state.dart';
-import 'live_activity.dart';
 
 /// Whether the system lets DSH's chat notifications through.
 class NotifySystemStatus {
@@ -251,91 +249,6 @@ class NotifyAction {
   final String? actionId;
 }
 
-/// What the live activity is told: whether it is on, the pet whose pictures
-/// it shows, and what the agent does ([LiveActivity]; null: nothing).
-@immutable
-class LivePush {
-  const LivePush({
-    required this.enabled,
-    this.packId,
-    this.activity,
-    this.focusChip,
-    this.requestId,
-    this.approveLabel,
-    this.declineLabel,
-    this.hasActiveRuns,
-    this.canStop,
-    this.accentArgb,
-    this.badgeCount,
-    this.locale,
-    this.forceRefresh,
-  });
-
-  final bool enabled;
-  final String? packId;
-  final LiveActivity? activity;
-  final String? focusChip;
-  final String? requestId;
-  final String? approveLabel;
-  final String? declineLabel;
-  final bool? hasActiveRuns;
-  final bool? canStop;
-  final int? accentArgb;
-  final int? badgeCount;
-  final String? locale;
-  final bool? forceRefresh;
-
-  Map<String, Object?> toMap() => {
-    'enabled': enabled,
-    'packId': ?packId,
-    'activity': ?activity?.toMap(),
-    'focusChip': ?focusChip,
-    'requestId': ?requestId,
-    'approveLabel': ?approveLabel,
-    'declineLabel': ?declineLabel,
-    'hasActiveRuns': ?hasActiveRuns,
-    'canStop': ?canStop,
-    'accentArgb': ?accentArgb,
-    'badgeCount': ?badgeCount,
-    'locale': ?locale,
-    'forceRefresh': ?forceRefresh,
-  };
-
-  @override
-  bool operator ==(Object other) =>
-      other is LivePush &&
-      other.enabled == enabled &&
-      other.packId == packId &&
-      other.activity == activity &&
-      other.focusChip == focusChip &&
-      other.requestId == requestId &&
-      other.approveLabel == approveLabel &&
-      other.declineLabel == declineLabel &&
-      other.hasActiveRuns == hasActiveRuns &&
-      other.canStop == canStop &&
-      other.accentArgb == accentArgb &&
-      other.badgeCount == badgeCount &&
-      other.locale == locale &&
-      other.forceRefresh == forceRefresh;
-
-  @override
-  int get hashCode => Object.hash(
-    enabled,
-    packId,
-    activity,
-    focusChip,
-    requestId,
-    approveLabel,
-    declineLabel,
-    hasActiveRuns,
-    canStop,
-    accentArgb,
-    badgeCount,
-    locale,
-    forceRefresh,
-  );
-}
-
 /// What the phone offers the live activity.
 class LiveSystemStatus {
   const LiveSystemStatus({
@@ -557,18 +470,8 @@ class NotifyChannel {
     }
   }
 
-  /// Tells the live activity what to show (see [LivePush]).
-  Future<void> live(LivePush push) => _call('live', push.toMap());
-
-  /// Re-offers [push] after returning from system settings, bypassing native caches/dedup.
-  Future<void> refreshLive(LivePush push) => _call('live', {...push.toMap(), 'forceRefresh': true});
-
   /// Refreshes native notification channel names (including `dsh-live`) after a locale change.
   Future<void> refreshChannels({String? locale}) => _call('updateChannels', {'locale': ?locale});
-
-  /// [live] on iOS, with what only iOS draws itself (live_activity_state.dart):
-  /// the pet's still, the theme's colours, the words on the card.
-  Future<void> liveWith(LivePush push, Map<String, Object?> extras) => _call('live', {...push.toMap(), ...extras});
 
   /// 停止 on the Android or iOS live activity: [stop] the conversation, answering whether it did.
   void onLiveStop(Future<bool> Function(String? host, String? sessionId) stop) {

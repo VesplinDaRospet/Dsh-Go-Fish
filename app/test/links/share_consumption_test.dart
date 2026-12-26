@@ -1,5 +1,12 @@
 // Dart data ownership only. The MethodChannel receiver records ACKs; the
 // real native discard is covered by the separate 435 cross-language case.
+//
+// OHOS native share leases accept POSIX absolute cache paths only. Windows
+// routes incoming links through a different entry point, so this OHOS bridge
+// contract is not runnable on the Windows host.
+@TestOn('!windows')
+library;
+
 import 'dart:async';
 import 'dart:io';
 

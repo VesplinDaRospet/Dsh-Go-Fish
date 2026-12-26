@@ -59,7 +59,7 @@
   "liveDiagFocusOff": "焦点通知未开",
   "liveStop": "停止",
   "liveStale": "暂停更新 · 打开 App 查看",
-  "liveIosSubtitle": "干活或等你确认时，在灵动岛和锁屏显示宠物、进度和用时",
+  "liveIosSubtitle": "干活或等你确认时，在灵动岛和锁屏显示进度和用时",
   "liveIosFooter": "需 iOS 16.2+（支持灵动岛或锁屏，锁屏隐藏标题）。iOS 17+ 可直接在卡片上停止本轮；App 被系统挂起时会显示「暂停更新」。",
   "liveIosUnsupported": "需要 iOS 16.2 或更高版本",
   "liveIosBlockedText": "在「设置」→「DSH Go」里打开「实时活动」"

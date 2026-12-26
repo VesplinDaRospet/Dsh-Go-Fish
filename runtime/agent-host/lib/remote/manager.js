@@ -893,6 +893,7 @@ export class RemoteManager extends EventEmitter {
   }
 
   async connectHost(hostId) {
+    if (!this.#hub) throw new RemoteApiError('UNSUPPORTED', 'Cross-host Hive companion tunnels are not available in the Fish shell.');
     if (typeof hostId !== 'string' || !hostId.trim()) {
       throw new RemoteApiError('INVALID_ARGUMENT', 'hostId is required.');
     }

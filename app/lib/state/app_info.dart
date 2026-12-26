@@ -1,5 +1,4 @@
 import '../l10n/l10n.dart';
-import '../update/update_config.dart' show updateMirrorOrigin, updateRepo;
 import 'fork_profile.dart';
 
 /// Build-time app metadata.
@@ -31,14 +30,14 @@ abstract final class AppInfo {
   /// The line under the brand mark (welcome page, 关于 dsh-go).
   static String get slogan => appL10n.appSlogan;
 
-  /// The only official download channels for DSH Go.
-  static const officialRepo = updateRepo;
+  /// The original DSH Go project channels, kept as upstream attribution.
+  static const officialRepo = 'ccch1mneyyy/dsh-Go';
   static const officialRepoHost = 'github.com/$officialRepo';
   static const officialRepoUrl = 'https://github.com/$officialRepo';
   static const officialWebsiteHost = 'go.chimneys.ai';
-  static const officialWebsiteUrl = updateMirrorOrigin;
+  static const officialWebsiteUrl = 'https://$officialWebsiteHost';
 
-  /// The original DSH Go author and their personal profiles, not project pages.
+  /// The original DSH Go author's personal profiles, not pages of this fork.
   static const author = 'ccch1mneyyy';
   static const authorWebsiteHost = 'chimneys.ai';
   static const authorWebsiteUrl = 'https://chimneys.ai';
@@ -47,6 +46,10 @@ abstract final class AppInfo {
   static const authorXHandle = '@cccch1mneyyyy';
   static const authorXUrl = 'https://x.com/cccch1mneyyyy';
   static const authorGithubUrl = 'https://github.com/ccch1mneyyy';
+
+  /// This fork's own source repository, shown below the original author's links.
+  static const forkRepo = 'VesplinDaRospet/Dsh-Go-Fish';
+  static const forkRepoUrl = 'https://github.com/$forkRepo';
 
   static const deepseekPlatform = 'https://platform.deepseek.com/api_keys';
   static const remoteConsole = 'https://dsh.r2049.cn/app';

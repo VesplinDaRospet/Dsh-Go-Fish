@@ -15,11 +15,9 @@ import 'package:dsh_app/state/adaptive_layout_state.dart';
 import 'package:dsh_app/state/agent_backend_state.dart';
 import 'package:dsh_app/state/agent_known_state.dart';
 import 'package:dsh_app/state/agent_live_state.dart';
-import 'package:dsh_app/state/hive_state.dart';
 import 'package:dsh_app/state/model_channels_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/common/side_insets.dart';
-import 'package:dsh_app/ui/hive/hive_page.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
 import 'package:dsh_app/ui/theme/typography.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -30,10 +28,9 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../chat/support/harness.dart';
-import '../hive/hive_sample.dart';
 import '../shell/adaptive/support.dart';
 
-final desktopNow = DateTime.fromMillisecondsSinceEpoch(hiveNow);
+final desktopNow = DateTime.fromMillisecondsSinceEpoch(1750000000000);
 
 /// The desktop's own sans (AppType.desktopFamily) from the test fonts, so a desktop test
 /// draws letters and not the test engine's boxes.
@@ -325,7 +322,6 @@ List<Override> desktopOverrides({
   List<AgentBackendInfo> agents = sampleAgents,
   List<KnownAgent> knownAgents = sampleKnownAgents,
   List<AgentLiveSession> liveAgents = const [],
-  List<HiveSource> Function()? hive,
   DshPresence? dsh = sampleDsh,
 }) => [
   ...homeOverrides(
@@ -347,32 +343,7 @@ List<Override> desktopOverrides({
     persistLayout ? DesktopLayoutController.new : () => FixedDesktopLayout(layout),
   ),
   desktopFirstRunDoneProvider.overrideWith(() => FixedFirstRun(firstRunDone)),
-  // On a computer the App's own device is the computer (hive_state.dart names it so).
-  hiveSourcesProvider.overrideWith(
-    (ref) => [
-      for (final source in (hive ?? hiveSample)())
-        source.phone
-            ? HiveSource(
-                host: source.host,
-                name: '这台电脑',
-                phone: true,
-                view: source.view,
-                client: source.client,
-                watch: source.watch,
-              )
-            // The sample's other computer is the one paired in 设备.
-            : HiveSource(
-                host: source.host,
-                name: source.name == '书房电脑' ? '公司电脑' : source.name,
-                phone: false,
-                view: source.view,
-                client: source.client,
-                watch: source.watch,
-              ),
-    ],
-  ),
   knownAgentsProvider.overrideWith(() => _Known(knownAgents)),
-  hiveClockProvider.overrideWithValue(() => hiveNow),
   agentNewChatCwdProvider.overrideWithValue('/work/dsh-app'),
   agentBackendsProvider.overrideWith((ref) async => AgentBackendsSnapshot(backends: agents, live: liveAgents)),
   agentLiveProvider.overrideWith((ref) async => liveAgents),

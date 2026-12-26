@@ -10,6 +10,7 @@ import '../plugins/native/native_model.dart' show NativeTheme;
 import '../plugins/native/native_state.dart' show nativeRawContributionsProvider, nativeThemesProvider;
 import '../themes/accent.dart';
 import '../themes/plugin_theme_mapper.dart';
+import '../themes/bundled_theme.dart';
 import '../themes/theme_library.dart';
 import '../themes/theme_pack.dart';
 import 'hosts_state.dart' show activeHostProvider;
@@ -81,7 +82,8 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   static const _sourceKey = 'appearance.accent_source';
   static const _presetKey = 'appearance.preset';
   static const _customKey = 'appearance.custom_color';
-  static const _themePackKey = 'appearance.theme_pack';
+  static const _themePackKey = themePackPrefKey;
+  static const _themePackTouchedKey = themePackChosenPrefKey;
 
   /// 当前配色的浅色主色(ARGB),给原生通知的强调色读
   /// (`DynamicColorPlugin.kt` 的 `ThemeAccent`)。
@@ -99,11 +101,12 @@ class AppearanceController extends Notifier<AppearanceSettings> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final source = AccentSource.values.asNameMap()[prefs.getString(_sourceKey)] ?? AccentSource.preset;
+      final themePackId = prefs.getString(_themePackKey);
       state = AppearanceSettings(
         source: source,
         presetId: AppAccent.preset(prefs.getString(_presetKey)).id,
         customColor: prefs.getInt(_customKey) ?? AppearanceSettings.defaultCustom,
-        themePackId: prefs.getString(_themePackKey),
+        themePackId: themePackId,
         pluginThemeCache: prefs.getString(pluginThemeCacheKey),
         loaded: true,
       );
@@ -127,6 +130,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   Future<void> selectPreset(String id) => _save(
     state.copyWith(source: AccentSource.preset, presetId: id, clearThemePack: true, clearPluginThemeCache: true),
     (p) async {
+      await p.setBool(_themePackTouchedKey, true);
       await p.setString(_sourceKey, AccentSource.preset.name);
       await p.setString(_presetKey, id);
       await p.remove(_themePackKey);
@@ -138,6 +142,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   Future<void> selectCustom([int? color]) => _save(
     state.copyWith(source: AccentSource.custom, customColor: color, clearThemePack: true, clearPluginThemeCache: true),
     (p) async {
+      await p.setBool(_themePackTouchedKey, true);
       await p.setString(_sourceKey, AccentSource.custom.name);
       if (color != null) await p.setInt(_customKey, color);
       await p.remove(_themePackKey);
@@ -148,6 +153,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   Future<void> selectWallpaper() => _save(
     state.copyWith(source: AccentSource.wallpaper, clearThemePack: true, clearPluginThemeCache: true),
     (p) async {
+      await p.setBool(_themePackTouchedKey, true);
       await p.setString(_sourceKey, AccentSource.wallpaper.name);
       await p.remove(_themePackKey);
       await p.remove(pluginThemeCacheKey);
@@ -170,6 +176,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
         clearPluginThemeCache: encodedSnapshot == null && !keepCache,
       ),
       (p) async {
+        await p.setBool(_themePackTouchedKey, true);
         if (normalized == null) {
           await p.remove(_themePackKey);
           await p.remove(pluginThemeCacheKey);

@@ -13,7 +13,6 @@ import 'package:dsh_app/desktop/local_computer.dart';
 import 'package:dsh_app/desktop/this_computer.dart';
 import 'package:dsh_app/desktop/windows_firewall.dart';
 import 'package:dsh_app/remote/ssh/agent_host_package.dart';
-import 'package:dsh_app/state/agent_host_state.dart';
 import 'package:dsh_app/state/connection_state.dart' show thisHostPlaceProvider;
 import 'package:dsh_app/state/hosts_state.dart' show HostRef, activeHostProvider;
 import 'package:dsh_client/dsh_client.dart';
@@ -241,7 +240,7 @@ void main() {
     expect(firewallRefreshes, ['firewall', 'firewall']);
   });
 
-  for (final missing in ['versions/old/bin/dsh-go-agents.js', 'run.mjs']) {
+  for (final missing in ['versions/old/bin/dsh-fish-shell.js', 'run.mjs']) {
     test('a cold start repairs missing $missing even at the current version', () async {
       final place = RealHost.placeIn(home);
       final root = '${place.root.path}/host';
@@ -251,7 +250,7 @@ void main() {
           'current': {'id': '2.0.0+1', 'hash': 'old'},
         }),
       );
-      for (final file in ['versions/old/bin/dsh-go-agents.js', 'run.mjs']) {
+      for (final file in ['versions/old/bin/dsh-fish-shell.js', 'run.mjs']) {
         if (file != missing) File('$root/$file').createSync();
       }
       final host = LocalHost(
@@ -262,7 +261,7 @@ void main() {
       addTearDown(() => discard(host));
       await host.ensure();
       final installed = AgentHostInstalled.parse(File('$root/state.json').readAsStringSync())!;
-      expect(File('$root/versions/${installed.hash}/bin/dsh-go-agents.js').existsSync(), isTrue);
+      expect(File('$root/versions/${installed.hash}/bin/dsh-fish-shell.js').existsSync(), isTrue);
       expect(File('$root/run.mjs').existsSync(), isTrue);
       expect(host.program, '${Process.runSync('node', ['-p', 'process.execPath']).stdout}'.trim());
       expect(place.root.listSync().where((f) => f.path.contains('incoming-')), isEmpty);
@@ -307,42 +306,6 @@ void main() {
     expect(container.read(thisHostPlaceProvider), isNotNull);
     container.dispose();
   });
-
-  test('the controller follows the gateway and does what it is asked', () async {
-    final container = ProviderContainer(
-      overrides: [
-        localHostPlaceProvider.overrideWithValue(RealHost.placeIn(home)),
-        agentHostPackageProvider.overrideWith(
-          (ref) async => AgentHostPackage(id: '2.0.0+1', files: agentHostSources()),
-        ),
-      ],
-    );
-    addTearDown(() async {
-      final place = await container.read(localComputerProvider.notifier).place();
-      container.dispose();
-      final connection = place.connection(Uri(scheme: 'http', host: '127.0.0.1', port: place.port));
-      await connection.changeAgentHost(action: 'stop');
-      connection.close();
-      await discard(RealHost.hostIn(home));
-    });
-    final controller = container.read(localComputerProvider.notifier);
-    expect(container.read(localComputerProvider).phase, ThisComputerPhase.starting);
-    await _until(() => container.read(localComputerProvider).phase == ThisComputerPhase.ready);
-    final gateway = container.read(localComputerProvider).gateway!;
-    expect(gateway.id, matches(RegExp(r'^[0-9a-f]{16}$')));
-    expect(gateway.listening, isFalse, reason: 'it listens when pairing starts');
-
-    await controller.pair();
-    final pairing = container.read(localComputerProvider).gateway!.pairing!;
-    expect(pairing.link, startsWith('dshgo://pair?'));
-    expect(container.read(localComputerProvider).gateway!.listening, isTrue);
-    expect(container.read(localComputerProvider).gateway!.firewall, isNull, reason: 'on the loopback it is not asked');
-    await controller.rename('Desk');
-    expect(container.read(localComputerProvider).gateway!.name, 'Desk');
-    await controller.cancelPairing();
-    expect(container.read(localComputerProvider).gateway!.pairing, isNull);
-    expect((await controller.place()).port, greaterThan(0));
-  }, skip: skip);
 
   test('warm ensure skips loadPackage and Node probe when version is current and host answers ping', () async {
     final queries = <Map<String, String>>[];
@@ -474,6 +437,13 @@ void main() {
     var watchRequests = 0;
     var remoteWatchRequests = 0;
     server.listen((request) async {
+      // Identity probe for the legacy Gateway host; it is not an SSE watch.
+      if (request.uri.path == '/') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write('{"slim":false}');
+        await request.response.close();
+        return;
+      }
       if (request.uri.path == '/dsh-go/v1/remote-account') {
         remoteWatchRequests++;
         final res = remoteWatch = request.response..bufferOutput = false;

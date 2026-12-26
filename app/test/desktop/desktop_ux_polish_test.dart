@@ -311,10 +311,7 @@ void main() {
         input.dispose();
       });
 
-      input.value = const TextEditingValue(
-        text: '@main',
-        selection: TextSelection.collapsed(offset: 5),
-      );
+      input.value = const TextEditingValue(text: '@main', selection: TextSelection.collapsed(offset: 5));
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(picker.isOpen, isTrue);
       expect(picker.highlightedItem?.label, 'main.dart');
@@ -421,6 +418,7 @@ void main() {
       expect(find.text('后台运行'), findsNothing);
       expect(find.text('系统权限'), findsNothing);
       expect(find.text('引擎'), findsNothing);
+      expect(find.text('诊断'), findsNothing);
 
       // Close-to-tray switch is present and wired to DesktopWindow.instance.closeToTray.
       final scrollable = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
@@ -650,9 +648,9 @@ void main() {
       expect(picked, isNull);
     });
 
-    testWidgets('SessionSearchPage keeps visual highlight and Enter target synced when query changes after arrow navigation', (
-      tester,
-    ) async {
+    testWidgets(
+      'SessionSearchPage keeps visual highlight and Enter target synced when query changes after arrow navigation',
+      (tester) async {
       useDesktop(tester, const Size(1180, 760));
       final backend = FakeContentSearch(results: {'登录': (items: loginHits, hasMore: false)});
       String? picked;
@@ -703,7 +701,8 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
       expect(picked, highlightedIds.single);
-    });
+      },
+    );
 
     testWidgets('Alt+Left and mouse side back button navigate back; Esc ignores active IME composition on subpage', (
       tester,
@@ -761,12 +760,7 @@ void main() {
           overrides: [windowControlsProvider.overrideWithValue(controls)],
           child: testApp(
             Scaffold(
-              body: DesktopTitleBar(
-                folded: false,
-                onFold: () {},
-                onSearch: () {},
-                searchKeys: 'Ctrl K',
-              ),
+              body: DesktopTitleBar(folded: false, onFold: () {}, onSearch: () {}, searchKeys: 'Ctrl K'),
             ),
           ),
         ),

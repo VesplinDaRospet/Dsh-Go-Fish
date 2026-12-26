@@ -13,7 +13,6 @@ import 'package:dsh_app/state/risk_notice_store.dart';
 import 'package:dsh_app/state/session_modes.dart';
 import 'package:dsh_app/state/system_actions_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
-import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:dsh_app/ui/chat/widgets/activity_strip.dart';
 import 'package:dsh_app/ui/chat/widgets/permission_pill.dart';
 import 'package:dsh_app/ui/chat/widgets/plus_panel.dart';
@@ -296,7 +295,7 @@ void main() {
   group('full-access reminder', () {
     Future<ChatHarness> pumpChat(WidgetTester tester, SessionModes modes, {double scale = 1, ChatState? state}) async {
       usePhoneView(tester);
-      final harness = ChatHarness(newChatCatalogs: true, session: 's1', states: {if (state != null) 's1': state});
+      final harness = ChatHarness(newChatCatalogs: true, session: 's1', states: {'s1': ?state});
       await tester.pumpWidget(
         testApp(
           MediaQuery.withClampedTextScaling(minScaleFactor: scale, maxScaleFactor: scale, child: const ChatScreen()),

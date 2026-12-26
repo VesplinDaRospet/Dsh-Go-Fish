@@ -7,7 +7,6 @@ import '../../l10n/l10n.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/android_features.dart';
 import '../../state/hosts_state.dart';
-import '../../state/live_activity_state.dart';
 import '../../state/notify_state.dart';
 import '../common/list_page_row.dart';
 import '../phone/phone_widgets.dart';
@@ -27,10 +26,6 @@ mixin _RefreshOnResume<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         ref.invalidate(notifySystemStatusProvider);
-        ref.invalidate(liveSystemStatusProvider);
-        // 实时活动 may have just been allowed there: force-offer the running activity
-        // again (bypassing native caches/dedup after returning from settings).
-        unawaited(ref.read(notifyChannelProvider).refreshLive(ref.read(livePushProvider)));
       },
     );
   }
@@ -109,6 +104,12 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
     ),
   );
 
+  /// On HarmonyOS a half-sheet over the app, closed by now: there may be no resume to read again on.
+  void _readAgainOnHarmony() {
+    if (!_ohos) return;
+    ref.invalidate(notifySystemStatusProvider);
+  }
+
   Future<void> _openSystem({String? channel}) async {
     final opened = await ref.read(notifyChannelProvider).openSettings(channel: channel);
     if (!mounted) return;
@@ -165,13 +166,6 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
     );
   }
 
-  /// On HarmonyOS a half-sheet over the app, closed by now: there may be no resume to read again on.
-  void _readAgainOnHarmony() {
-    if (!_ohos) return;
-    ref.invalidate(notifySystemStatusProvider);
-    ref.invalidate(liveSystemStatusProvider);
-  }
-
   Widget? _systemNote(NotifySystemStatus system) {
     if (system.allOpen) return null;
     final String title;
@@ -219,118 +213,16 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
     );
   }
 
-  /// The live activity is on here but the system holds it back: the way to its switch.
-  Widget _liveNote(LiveSystemStatus live) {
-    final String title;
-    final String text;
-    final VoidCallback onOpen;
-    if (_ohos) {
-      title = appL10n.harmonyLiveBlockedTitle;
-      text = appL10n.harmonyLiveBlockedText;
-      onOpen = () => unawaited(_openLive());
-    } else if (_ios) {
-      title = appL10n.liveBlockedTitle;
-      text = appL10n.liveIosBlockedText;
-      onOpen = () => unawaited(_openLive());
-    } else if (live.channelBlocked) {
-      title = appL10n.liveChannelBlockedTitle;
-      text = appL10n.liveChannelBlockedText;
-      onOpen = () => unawaited(_openLive());
-    } else if (live.focusNeedsEnable) {
-      title = appL10n.liveFocusBlockedTitle;
-      text = appL10n.liveFocusBlockedText;
-      onOpen = () => unawaited(_openLive());
-    } else {
-      title = appL10n.liveBlockedTitle;
-      text = switch (live.vendor) {
-        'xiaomi' => appL10n.liveBlockedTextXiaomi,
-        'oppo' => appL10n.liveBlockedTextOppo,
-        'honor' => appL10n.liveBlockedTextHonor,
-        'samsung' => appL10n.liveBlockedTextSamsung,
-        _ => appL10n.liveBlockedText,
-      };
-      onOpen = () => unawaited(_openLive());
-    }
-    return PhoneNote(
-      tone: NoteTone.warn,
-      icon: AppIcons.notificationsOff,
-      title: title,
-      text: text,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      action: TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: DshColors.of(context).onWarningContainer,
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 0),
-        ),
-        iconAlignment: IconAlignment.end,
-        icon: const Icon(AppIcons.forward, size: 16),
-        onPressed: onOpen,
-        label: Text(appL10n.pluginsTurnOn),
-      ),
-    );
-  }
-
-  String? _liveDiagnostic(L10n l10n, LiveSystemStatus? live, bool ohos) {
-    if (ohos || live == null || !live.native || live.readFailed) return null;
-    final hasDetails =
-        live.backend != 'none' || live.supported || live.channelBlocked || live.focusNeedsEnable || live.sdk != null;
-    if (!hasDetails) return null;
-    final backend = switch (live.backend) {
-      'android16+xiaomi_focus' => l10n.liveDiagBackendBoth,
-      'android16' => l10n.liveDiagBackendAndroid16,
-      'xiaomi_focus' => l10n.liveDiagBackendFocus,
-      'activitykit' => l10n.liveDiagBackendIos,
-      _ => live.focusNeedsEnable
-          ? l10n.liveDiagBackendFocus
-          : live.canPromote
-          ? l10n.liveDiagBackendAndroid16
-          : l10n.liveDiagBackendNone,
-    };
-    final state = live.channelBlocked
-        ? l10n.liveDiagChannelMuted
-        : live.focusNeedsEnable
-        ? l10n.liveDiagFocusOff
-        : live.allowed
-        ? l10n.liveDiagAllowed
-        : live.supported
-        ? l10n.liveDiagPermissionOff
-        : null;
-    return [backend, ?state, if (live.sdk != null) 'API ${live.sdk}'].join(' · ');
-  }
-
-  Future<void> _openLive() async {
-    final opened = await ref.read(notifyChannelProvider).openLiveSettings();
-    if (!mounted) return;
-    _readAgainOnHarmony();
-    if (!opened) _settingsFailed();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final ohos = ref.watch(operatingSystemProvider) == 'ohos';
+    final ios = wordsForIos || ref.watch(operatingSystemProvider) == 'ios';
     final prefs = ref.watch(notifyPrefsProvider);
     final notifier = ref.read(notifyPrefsProvider.notifier);
     final system = ref.watch(notifySystemStatusProvider).value ?? const NotifySystemStatus();
-    // Unknown until the phone answers: no 「不支持」 flashing up meanwhile.
-    final live = ref.watch(liveSystemStatusProvider).value;
-    final ohos = ref.watch(operatingSystemProvider) == 'ohos';
-    final ios = wordsForIos || ref.watch(operatingSystemProvider) == 'ios';
-    // HarmonyOS has no live card in this build, only a plain progress notification.
-    // A read that failed says nothing about whether it has one: the switch stays as it is.
-    final liveSupported = ohos
-        ? (live == null || live.readFailed || live.ordinaryFallback)
-        : (live == null || live.supported || live.focusNeedsEnable);
     final on = prefs.enabled;
     final note = on ? _systemNote(system) : null;
-    final liveBlocked =
-        on &&
-        prefs.live &&
-        live != null &&
-        (ohos
-            ? live.ordinaryFallback && !live.ordinaryAllowed
-            : liveSupported && (!live.allowed || live.channelBlocked || live.focusNeedsEnable));
-    final liveDiag = _liveDiagnostic(l10n, live, ohos);
 
     return AppPage.list(
       title: l10n.pluginsNotifications,
@@ -382,41 +274,6 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
               subtitle: l10n.pluginsQuestionsDescription,
               value: prefs.question,
               onChanged: on ? (v) => unawaited(notifier.setQuestion(v)) : null,
-            ),
-          ],
-        ),
-        if (liveBlocked) _liveNote(live),
-        SettingsSection(
-          title: ohos ? l10n.harmonyLiveTitle : l10n.liveSettingsTitle,
-          footer: liveDiag == null
-              ? Text(
-                  ohos
-                      ? l10n.harmonyLiveFooter
-                      : ios
-                      ? l10n.liveIosFooter
-                      : l10n.liveSettingsFooter,
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(ios ? l10n.liveIosFooter : l10n.liveSettingsFooter),
-                    const SizedBox(height: 4),
-                    Text(liveDiag),
-                  ],
-                ),
-          children: [
-            SettingsSwitchTile(
-              spot: Spots.notifyLive,
-              title: ohos ? l10n.harmonyLiveSwitch : null,
-              subtitle: ohos
-                  ? (liveSupported ? l10n.harmonyLiveSubtitle : l10n.harmonyLiveUnavailable)
-                  : ios
-                  ? (liveSupported ? l10n.liveIosSubtitle : l10n.liveIosUnsupported)
-                  : liveSupported
-                  ? l10n.liveSettingsSubtitle
-                  : l10n.liveUnsupported,
-              value: prefs.live && liveSupported,
-              onChanged: on && liveSupported ? (v) => unawaited(notifier.setLive(v)) : null,
             ),
           ],
         ),

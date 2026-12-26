@@ -3,7 +3,5 @@
   "desktopWindowTrayOpen": "Abrir",
   "desktopWindowTrayPair": "Emparejar teléfono",
   "desktopWindowTrayQuit": "Salir",
-  "desktopWindowTraySoftwareRender": "Reiniciar con renderizado por software",
-  "desktopWindowTrayTip": "DSH Go",
-  "desktopWindowTrayCheckUpdate": "Buscar actualizaciones"
+  "desktopWindowTraySoftwareRender": "Reiniciar con renderizado por software"
 }

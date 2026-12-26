@@ -52,7 +52,7 @@
   "liveDiagFocusOff": "Focus desactivado",
   "liveStop": "Detener",
   "liveStale": "En pausa · abre la app para ver",
-  "liveIosSubtitle": "Muestra tu mascota, el progreso y el tiempo en la Dynamic Island y la pantalla de bloqueo",
+  "liveIosSubtitle": "Muestra el progreso y el tiempo transcurrido en la Dynamic Island y la pantalla de bloqueo mientras trabaja o espera tu confirmación",
   "liveIosFooter": "Requiere iOS 16.2+ (Dynamic Island o pantalla de bloqueo; los títulos se ocultan en la pantalla de bloqueo). iOS 17+ permite detener el turno desde la tarjeta; si el sistema suspende la app se muestra \"En pausa\".",
   "liveIosUnsupported": "Requiere iOS 16.2 o posterior",
   "liveIosBlockedText": "Activa \"Actividad en vivo\" en Ajustes → DSH Go"

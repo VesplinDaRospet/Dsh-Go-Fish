@@ -63,7 +63,7 @@ printf 'DSHAPP host %s\n' "$(tr -d '\n' < "$H/agents/host.json" 2>/dev/null)"
   Future<AgentHostService> start(String hash) async {
     final lines = _tagged(await _run('''
 $_findNode
-OUT=\$("\$NODE" "\$H/host/versions/$hash/bin/dsh-go-agents.js" start --json 2>&1) || fail
+OUT=\$("\$NODE" "\$H/host/versions/$hash/bin/dsh-fish-shell.js" start --json 2>&1) || fail
 printf 'DSHAPP host %s\\n' "\$(printf '%s\\n' "\$OUT" | tail -n 1)"
 ''', const Duration(seconds: 75)));
     return await _connectTo(lines['host']) ?? (throw const AgentHostException(AgentHostFailure.failed));
@@ -79,7 +79,7 @@ printf 'DSHAPP host %s\\n' "\$(printf '%s\\n' "\$OUT" | tail -n 1)"
     await _run('''
 $_findNode
 OUT=\$(mkdir -p "\$H/$name" && cd "\$H" && tar -xzf "$name.tgz" -C "$name" 2>&1 &&
-  "\$NODE" "\$H/$name/bin/dsh-go-agents.js" update --id ${shQuote(package.id)} 2>&1) || fail
+  "\$NODE" "\$H/$name/bin/dsh-fish-shell.js" update --id ${shQuote(package.id)} 2>&1) || fail
 ''', const Duration(minutes: 2));
   }
 
@@ -87,7 +87,7 @@ OUT=\$(mkdir -p "\$H/$name" && cd "\$H" && tar -xzf "$name.tgz" -C "$name" 2>&1 
   Future<void> uninstall(String hash) async {
     await _run('''
 $_findNode
-OUT=\$(cd "\$H" && "\$NODE" "\$H/host/versions/$hash/bin/dsh-go-agents.js" uninstall 2>&1) || fail
+OUT=\$(cd "\$H" && "\$NODE" "\$H/host/versions/$hash/bin/dsh-fish-shell.js" uninstall 2>&1) || fail
 ''', const Duration(minutes: 1));
     _connection = null;
   }

@@ -4,7 +4,7 @@ Let DSH read the screen, tap and type to get things done on your phone. Pause or
 
 ## iPhone / iOS
 
-<!-- nav: commonSettings,hubSettingsPhoneControl -->
+<!-- nav: commonSettings,phoneControlTitle -->
 `Settings › Phone control` · [Open](dshgo://open/phone)
 
 iPhone uses its local developer connection (CoreDevice by default) — it does not use Android accessibility, Shizuku, ADB or Android's background display.
@@ -26,7 +26,7 @@ The accessibility, floating bar, non-disruptive mode, phone skills and lifted-li
 
 ## Turn it on
 
-<!-- nav: commonSettings,hubSettingsPhoneControl -->
+<!-- nav: commonSettings,phoneControlTitle -->
 `Settings › Phone control` · [Open](dshgo://open/phone)
 
 1. Turn on the switch at the top. The first time, you'll see what's read and where it goes; tap **Agree**. Turning it on or off restarts a running engine, interrupting any reply in progress.
@@ -38,7 +38,7 @@ During a task, text on the screen is sent to the model you chose; with a vision 
 
 ## Restore accessibility automatically
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,a11yRestoreTitle -->
+<!-- nav: commonSettings,phoneControlTitle,a11yRestoreTitle -->
 `Settings › Phone control › Restore accessibility automatically`
 
 Expand **More settings** and open this row, read the explanation and tap **Authorize and enable**. A connected Shizuku, Sui, root or self-ADB channel can grant permission (the page says which one it will use). If neither is available, follow the setup page or copy the displayed command and run it once on your computer. Restoration requires both the in-app phone-control switch and the system permission.
@@ -51,7 +51,7 @@ After a system force-stop, reopen DSH Go before it can recover. Repeated failure
 
 ## Android Shell (separate authorization)
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,androidShellTitle -->
+<!-- nav: commonSettings,phoneControlTitle,androidShellTitle -->
 `Settings › Phone control › Android Shell`. Off by default: enable Phone control, then separately accept the Shell risk notice. Commands run in Android `sh` on this phone, not Ubuntu bash. Accessibility, the background display, and Android 14 are not required.
 
 - Shizuku: install and start Shizuku yourself, explicitly request authorization here, then connect. The actual service identity may be shell (UID 2000) or root (UID 0); check the status and each command confirmation.
@@ -105,7 +105,7 @@ A stop affects this turn only: the rest of this turn's phone actions don't run, 
 
 ## Confirmation
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneConfirmTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneConfirmTitle -->
 `Settings › Phone control › Confirmation` · [Open](dshgo://open/phone-confirm)
 
 - **Always ask** (default): asks before entering a new app or performing real outgoing sends, deletions or payments (ordinary search submissions don't prompt repeatedly).
@@ -124,7 +124,7 @@ An approval card left for 30 seconds counts as **Cancel**. In every mode, system
 
 ## Always allow
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneAlwaysAllowTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneAlwaysAllowTitle -->
 `Settings › Phone control › Always allow`
 
 One switch and a list of apps, off by default. Turning it on first shows a line: “Once on, DSH can send content to these apps without asking. Sent content can’t be taken back.” It applies only after **Turn on**; turning it off takes one tap and brings ordinary confirmations back.
@@ -133,7 +133,7 @@ With it on, **Add app** adds an app by package name and **Remove** takes one off
 
 ## Confirmations and return
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneBackgroundGuideTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneBackgroundGuideTitle -->
 `Settings › Phone control › Confirmations and return`
 
 Once phone control is on, this row is under **More settings** on the phone control page; tap it to read the guidance again. **Open system settings** opens DSH Go's system App info page.
@@ -144,14 +144,14 @@ If the app doesn't return after a task finishes, tap **Task complete · View res
 
 ## App rules
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneAppRulesTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneAppRulesTitle -->
 `Settings › Phone control › App rules`
 
 Set each app to **Hands off**, **Every step** or **As usual**. Payment, banking and brokerage apps are **Hands off** by default, and WeChat is **Every step**. Unlisted apps work as usual, and sensitive actions still need approval. Loosening a rule explains the risk first; tap **Change anyway** to apply it. Tap **Add app** to add one by package name.
 
 ## Lift limits
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneUnlockTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneUnlockTitle -->
 `Settings › Phone control › Lift limits` · [Open](dshgo://open/phone-unlocks)
 
 All three are off by default, and each turns on separately:
@@ -176,7 +176,7 @@ When a phone task ends normally and the phone has accepted at least three action
 
 The drafting model receives your original goal, the final DSH answer, a summary of phone actions, and short descriptions of existing skills. The action summary omits screen text, images and coordinates, and replaces typed input with a placeholder. The model is asked to turn names, numbers, amounts, addresses and message text into parameters. Before saving the draft, DSH checks for secret fields and masks quoted values, groups of digits and amounts.
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneSkillsTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneSkillsTitle -->
 A draft appears in the chat the task ran in (a card above the composer) and under **To review** in `Settings › Phone control › Phone skills`; tap **Accept**, **Edit** or **Discard**. Up to 20 drafts survive a restart and expire after 30 days. **Edit** lets you change its five sections before accepting. An update shows the added and removed lines. If the saved skill has changed since the proposal, review the newer version. Accepting a skill starts its trial. To choose an enabled skill explicitly in chat, enter its name, such as `/phone-find-item`.
 
 A trial skill becomes active after its procedure is used successfully in one of its apps. Three misses in the latest five scored uses suspend it. Stopping it yourself, declining a confirmation, or taking over and letting it continue does not count as a miss. The five most recent results can also include unscored uses, such as network, model or quota failures. These do not contribute to suspension. Re-enabling a suspended skill starts a fresh scoring window. Switching off learning stops automatic drafts from phone tasks.
@@ -185,7 +185,7 @@ Successful learned skills can also compile a parameterized **Replay script**: op
 
 ## Import phone skills (Android)
 
-<!-- nav: commonSettings,hubSettingsPhoneControl,phoneSkillsTitle -->
+<!-- nav: commonSettings,phoneControlTitle,phoneSkillsTitle -->
 Go to `Settings › Phone control › Phone skills`, tap **Import a phone skill**, and choose a single UTF-8 `.md` file, such as `SKILL.md`. Use the phone skill format: a lowercase English name starting with `phone-`, a display name, a description, when to use the skill, app package names, and five sections: Entry, Steps, Pitfalls, Success criteria, and When to hand off. The Chinese section headings are also supported, as are `whenToUse` in the header and `前提` and `流程` in the body.
 
 Check the applicable apps and the redacted procedure before confirming. The skill then appears in **My skills** as a trial. Import never overwrites an existing skill or draft with the same name, starts a task, installs a replay script, or changes phone control confirmations. Automatic learning can stay off.

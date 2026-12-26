@@ -28,7 +28,7 @@ import java.util.concurrent.Executors
  * calls, `{kind: new | voice | chat | screenshot | companion_task, sessionId?, host?, text?, path?, taskId?, taskRev?}`, after
  * Dart's `ready` (held until then, like links/LinksPlugin). An entry without this process's
  * [token] is ignored. `text` is
- * 问一句's text the floating pet couldn't send itself (pet/PetOverlay.kt): it waits in the composer.
+ * Optional text handed along by a launcher shortcut: it waits in the composer.
  *
  * - `setRecent {items: [{id, title, host}]}`: the recent conversations as dynamic shortcuts
  *   (newest first, at most [MAX_RECENT]; an empty list clears them). Pinned copies of a

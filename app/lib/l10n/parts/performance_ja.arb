@@ -6,7 +6,7 @@
   "performanceAutoHint": "端末に合わせて標準エフェクトを自動調整",
   "performanceFullHint": "ぼかしとアニメーションを維持",
   "performanceLightHint": "常駐エフェクトとリソース消費を低減",
-  "performanceChoiceHint": "手動で選んだペットやエンジンの設定を優先します",
+  "performanceChoiceHint": "手動で選んだエンジンの設定を優先します",
   "performanceCooling": "端末の温度が下がるまでエフェクトを軽減しています",
   "performanceEffects": "画面エフェクト",
   "performanceBlur": "ガラスぼかし",

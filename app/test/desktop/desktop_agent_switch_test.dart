@@ -155,9 +155,9 @@ void main() {
     expect(find.byType(DrawerFilterBar), findsOneWidget);
 
     // Move to 蜂巢, then click Antigravity: switches backend to acp:agy and jumps to 对话.
-    container.read(desktopSectionProvider.notifier).show(DesktopSection.hive);
+    container.read(desktopSectionProvider.notifier).show(DesktopSection.devices);
     await _settle(tester);
-    expect(container.read(desktopSectionProvider), DesktopSection.hive);
+    expect(container.read(desktopSectionProvider), DesktopSection.devices);
 
     await tester.tap(find.byKey(const ValueKey('desktop-agent-pill-acp:agy')));
     await _settle(tester);
@@ -167,7 +167,7 @@ void main() {
     expect(find.byType(DrawerFilterBar), findsNothing);
 
     // Clicking the already-selected Antigravity pill while on 蜂巢 still jumps back to 对话.
-    container.read(desktopSectionProvider.notifier).show(DesktopSection.hive);
+    container.read(desktopSectionProvider.notifier).show(DesktopSection.devices);
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('desktop-agent-pill-acp:agy')));
     await _settle(tester);
@@ -440,9 +440,9 @@ void main() {
     await ctrl(LogicalKeyboardKey.keyK);
     expect(find.byType(SessionSearchPage), findsOneWidget);
 
-    container.read(desktopSectionProvider.notifier).show(DesktopSection.hive);
+    container.read(desktopSectionProvider.notifier).show(DesktopSection.devices);
     await _settle(tester);
-    expect(container.read(desktopSectionProvider), DesktopSection.hive);
+    expect(container.read(desktopSectionProvider), DesktopSection.devices);
 
     await ctrl(LogicalKeyboardKey.keyK);
     expect(container.read(desktopSectionProvider), DesktopSection.chat);

@@ -1,6 +1,6 @@
-// 隐私与分享: what leaves this phone — the links you shared, a configuration
-// to share, anonymous usage statistics, and (when the host has it) the chat
-// log upload to DeepSeek. On HarmonyOS, while the saved credentials can't be
+// 隐私与分享: links and configuration you choose to share, plus the official
+// DSH session-log upload setting when the host serves it. The fish shell adds
+// no analytics of its own. On HarmonyOS, while saved credentials can't be
 // read, also the way to clear them.
 
 import 'dart:async';
@@ -12,7 +12,6 @@ import '../../desktop/platform.dart';
 import '../../l10n/l10n.dart';
 import '../../state/credential_recovery.dart';
 import '../../state/engine_settings_state.dart';
-import '../engine_settings/namespace_copy.dart';
 import '../phone/phone_control_screen.dart';
 import '../engine_settings/schema_form.dart';
 import '../share_code/profile_share_sheet.dart';
@@ -20,7 +19,17 @@ import '../share_hosted/hosted_links_tile.dart';
 import '../shell/page_frame.dart';
 import 'credential_recovery_dialog.dart';
 import 'settings_widgets.dart';
-import 'usage_stats_section.dart';
+
+// Official DSH wording, taken verbatim from
+// @deepseek-ai/dsh-client-ui-settings-session-log. Other locales fall back to
+// the official English copy rather than inventing a different setting name.
+const _sessionLogZhTitle = '在使用官方模型 API 时上传 Session Log';
+const _sessionLogZhDescription = '帮助改进 DeepSeek 模型与产品';
+const _sessionLogEnTitle = 'Upload session log when using the official model API';
+const _sessionLogEnDescription = 'Help improve DeepSeek models and products.';
+const _localDataZh = '除上述官方 DSH 的 session log 上传设置外，其余数据均完全保留在本地。';
+const _localDataEn =
+    'Apart from the official DSH session log upload setting above, all other data stays entirely on the device.';
 
 class PrivacyPage extends ConsumerWidget {
   const PrivacyPage({super.key});
@@ -53,7 +62,26 @@ class PrivacyPage extends ConsumerWidget {
               ),
             ],
           ),
-        const UsageStatsSection(),
+        if (engine != null && engine.served(logNamespace))
+          ...schemaFormGroups([
+            SchemaFormSection(
+              footer: Localizations.localeOf(context).languageCode == 'zh' ? _localDataZh : _localDataEn,
+              fields: [
+                SchemaFieldSpec(
+                  logNamespace,
+                  const ['enabled'],
+                  copy: FieldCopy(
+                    label: Localizations.localeOf(context).languageCode == 'zh'
+                        ? _sessionLogZhTitle
+                        : _sessionLogEnTitle,
+                    hint: Localizations.localeOf(context).languageCode == 'zh'
+                        ? _sessionLogZhDescription
+                        : _sessionLogEnDescription,
+                  ),
+                ),
+              ],
+            ),
+          ], settings: engine),
         if (!isDesktop)
           SettingsSection(
             title: l10n.phoneLocalOcrTitle,
@@ -67,15 +95,6 @@ class PrivacyPage extends ConsumerWidget {
               ),
             ],
           ),
-        if (engine != null && engine.served(logNamespace))
-          ...schemaFormGroups([
-            SchemaFormSection(
-              title: l10n.engineGeneralData,
-              fields: [
-                SchemaFieldSpec(logNamespace, const ['enabled'], copy: copyOf(logNamespace, const ['enabled'])),
-              ],
-            ),
-          ], settings: engine),
       ],
     );
   }

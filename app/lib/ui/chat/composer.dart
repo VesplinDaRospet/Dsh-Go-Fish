@@ -22,8 +22,6 @@ import '../common/expand_reveal.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
 import '../fx/voice_glow/voice_beam.dart';
-import '../pets/pet_perch.dart';
-import '../settings/voice_settings_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'fullscreen_draft.dart';
@@ -527,12 +525,6 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
           persist: false,
           action: message.openSettings && voice != null
               ? SnackBarAction(label: appL10n.chatGoToSettings, onPressed: () => voice.bridge.openSettings())
-              : message.change
-              ? SnackBarAction(
-                  label: appL10n.nearbyChange,
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceSettingsPage())),
-                )
               : null,
         ),
       );
@@ -563,9 +555,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
 
     // The chat page's pet stands on the composer's top edge (outside a pet
     // stage this is a plain pass-through).
-    return PetPerch(
-      kind: PerchKind.composer,
-      child: _ComposerGlass(
+    return _ComposerGlass(
         open: _open,
         child: ListenableBuilder(
           // The editor listens to text, selection and composing changes itself.
@@ -838,9 +828,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
             // Dictating: the pet steps away from the voice controls, and a soft light
             // (Libraries.dev Voice) rises from the glass's bottom edge with the voice,
             // under the text and keys.
-            return PetCover(
-              active: dictating,
-              child: voice == null
+            return voice == null
                   ? padded
                   : Stack(
                       children: [
@@ -855,12 +843,10 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                         ),
                         padded,
                       ],
-                    ),
-            );
+                    );
           },
         ),
-      ),
-    );
+      );
   }
 }
 

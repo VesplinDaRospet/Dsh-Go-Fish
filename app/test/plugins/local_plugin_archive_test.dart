@@ -64,7 +64,8 @@ void main() {
       ),
     );
     expect(staged.specFor(direct: false), staged.spec);
-    expect(staged.specFor(direct: true), guest.file(staged.spec).path);
+    // Both name the same staged file; Windows native paths and the archive spec differ only in separators.
+    expect(staged.specFor(direct: true).replaceAll('\\', '/'), guest.file(staged.spec).path.replaceAll('\\', '/'));
     expect(await guest.file(staged.spec).readAsBytes(), bytes);
     expect(await source.readAsBytes(), bytes);
   });

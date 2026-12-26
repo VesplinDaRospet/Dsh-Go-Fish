@@ -8,8 +8,6 @@ import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.github.ccch1mneyyy.dsh_app.companion.CompanionAssistant
 import io.github.ccch1mneyyy.dsh_app.companion.CompanionReminderReceiver
 import io.github.ccch1mneyyy.dsh_app.companion.ReminderKey
-import io.github.ccch1mneyyy.dsh_app.pet.PetOverlay
-import io.github.ccch1mneyyy.dsh_app.pet.PetScreenshot
 
 /**
  * Where the launcher shortcuts (res/xml/shortcuts.xml and the recent conversations) and the
@@ -24,12 +22,6 @@ import io.github.ccch1mneyyy.dsh_app.pet.PetScreenshot
 class EntryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.hasExtra(EXTRA_PET_GENERATION) && !PetOverlay.acceptsOpen(intent.getStringExtra(EXTRA_PET_GENERATION))) {
-            // A screenshot nobody will open doesn't wait in the cache for the next one.
-            if (intent.action == ACTION_SCREENSHOT) intent.getStringExtra(EXTRA_PATH)?.let { PetScreenshot.discard(this, it) }
-            finish()
-            return
-        }
         val kind = kindOf(intent.action)
         val reminder = if (kind == ShortcutsPlugin.KIND_COMPANION_TASK) {
             if (savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
@@ -58,10 +50,6 @@ class EntryActivity : Activity() {
                     intent.getStringExtra(EXTRA_HOST)?.let { putExtra(ShortcutsPlugin.EXTRA_HOST, it) }
                     if (kind == ShortcutsPlugin.KIND_CHAT) {
                         intent.getStringExtra(ShortcutsPlugin.EXTRA_DRAFT)?.let { putExtra(ShortcutsPlugin.EXTRA_DRAFT, it) }
-                    }
-                    // 问一句's text the pet couldn't send: into the composer, unsent. Only from the pet.
-                    if (intent.hasExtra(EXTRA_PET_GENERATION)) {
-                        intent.getStringExtra(EXTRA_TEXT)?.take(MAX_TEXT)?.let { putExtra(ShortcutsPlugin.EXTRA_TEXT, it) }
                     }
                     putExtra(ShortcutsPlugin.EXTRA_TOKEN, ShortcutsPlugin.token)
                 }
@@ -93,12 +81,10 @@ class EntryActivity : Activity() {
         const val ACTION_COMPANION_TASK = "io.github.ccch1mneyyy.dsh_app.action.OPEN_COMPANION_TASK"
         private const val ACTION_COMPANION_ASSISTANT = "io.github.ccch1mneyyy.dsh_app.action.COMPANION_ASSISTANT"
         private const val ACTION_OPEN_APP = "io.github.ccch1mneyyy.dsh_app.action.OPEN_APP"
-        const val EXTRA_PET_GENERATION = "pet_generation"
         const val EXTRA_SESSION = "session_id"
         const val EXTRA_HOST = "host"
         const val EXTRA_TEXT = "text"
         private const val EXTRA_PATH = "screenshot_path"
-        private const val MAX_TEXT = 4_000
 
         fun kindOf(action: String?): String? = when (action) {
             ACTION_NEW_CHAT -> ShortcutsPlugin.KIND_NEW
